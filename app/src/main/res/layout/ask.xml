@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The popup that asks before something is done: its name and a ✕, a line on it, the commands it runs when they're
+     new to Tweakerz, and Cancel and the pill that does it at the end. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Popup">
+
+    <include layout="@layout/popup_head" />
+
+    <TextView
+        android:id="@+id/ask_text"
+        style="@style/PopupText" />
+
+    <TextView
+        android:id="@+id/ask_commands"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="14dp"
+        android:fontFamily="monospace"
+        android:scrollbars="vertical"
+        android:textColor="@color/text"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
+    <LinearLayout style="@style/PopupButtons">
+
+        <TextView
+            android:id="@+id/ask_cancel"
+            style="@style/Pill"
+            android:text="@string/cancel" />
+
+        <TextView
+            android:id="@+id/ask_ok"
+            style="@style/Pill.Go"
+            android:layout_marginStart="8dp" />
+    </LinearLayout>
+</LinearLayout>

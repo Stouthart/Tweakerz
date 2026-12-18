@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings, as cards: Wireless debugging with pairing, the fragments' folder, and the app's own. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page_settings"
+    android:accessibilityPaneTitle="@string/settings"
+    android:clipToPadding="false"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:visibility="gone">
+
+    <nl.stouthart.tweakerz.Capped
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxWidth="752dp"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- Off and On, as it stands, which Tweakerz may switch once paired; how things stand under it; Pair. -->
+            <LinearLayout style="@style/Card">
+
+                <TextView
+                    style="@style/Title"
+                    android:text="@string/wireless_debugging" />
+
+                <nl.stouthart.tweakerz.Choices
+                    android:id="@+id/wireless"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp">
+
+                    <TextView
+                        style="@style/Segment"
+                        android:text="@string/off" />
+
+                    <TextView
+                        style="@style/Segment"
+                        android:text="@string/on" />
+                </nl.stouthart.tweakerz.Choices>
+
+                <TextView
+                    android:id="@+id/shell_state"
+                    style="@style/Note"
+                    android:layout_marginTop="16dp" />
+
+                <TextView
+                    android:id="@+id/pair"
+                    style="@style/Button"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/pair" />
+            </LinearLayout>
+
+            <!-- The fragments' folder, its path or none yet, 2dp under its name, as the model a fragment's Model line
+                 names; Choose folder. -->
+            <LinearLayout
+                style="@style/Card"
+                android:layout_marginTop="16dp">
+
+                <TextView
+                    style="@style/Title"
+                    android:text="@string/fragments" />
+
+                <TextView
+                    style="@style/Label"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/folder" />
+
+                <TextView
+                    android:id="@+id/folder"
+                    style="@style/Note"
+                    android:layout_marginTop="2dp" />
+
+                <TextView
+                    android:id="@+id/model"
+                    style="@style/Note"
+                    android:layout_marginTop="2dp" />
+
+                <TextView
+                    android:id="@+id/choose_folder"
+                    style="@style/Button"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/choose_folder" />
+            </LinearLayout>
+
+            <LinearLayout
+                style="@style/Card"
+                android:layout_marginTop="16dp">
+
+                <TextView
+                    style="@style/Title"
+                    android:text="@string/app_settings" />
+
+                <TextView
+                    style="@style/Label"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/appearance" />
+
+                <nl.stouthart.tweakerz.Choices
+                    android:id="@+id/appearance"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <TextView
+                        style="@style/Segment"
+                        android:text="@string/system" />
+
+                    <TextView
+                        style="@style/Segment"
+                        android:text="@string/light" />
+
+                    <TextView
+                        style="@style/Segment"
+                        android:text="@string/dark" />
+                </nl.stouthart.tweakerz.Choices>
+
+                <!-- The version and copyright, last: 28dp below, set apart from the settings, centered, in gray. -->
+                <TextView
+                    android:id="@+id/copyright"
+                    style="@style/Note"
+                    android:layout_marginTop="28dp"
+                    android:gravity="center_horizontal" />
+            </LinearLayout>
+        </LinearLayout>
+    </nl.stouthart.tweakerz.Capped>
+</ScrollView>

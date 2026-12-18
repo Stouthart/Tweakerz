@@ -1,0 +1,16 @@
+# Macros: each runs the actions it names, one per line, in that order, as one; it stops at the first
+# that fails. Its own tag measures it as a whole. It confirms first when one of its actions does.
+
+## Boost: Stop apps and compact memory [memory]
+Stop apps
+Compact memory
+
+## Clear: Clear caches and clean up ART [storage]
+Clear caches
+Clean up ART
+
+## Optimize: Clean up ART, compile apps and trim storage, then reboot
+Clean up ART
+Compile apps
+Trim storage
+Reboot

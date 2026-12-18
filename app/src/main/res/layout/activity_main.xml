@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pages, and over them the head: frosted glass, the pages scrolling on under it. With Android's own views and
+     shapes: no library. The root takes the focus when a box lets go of it, a tab or Settings away: unseen. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:defaultFocusHighlightEnabled="false"
+    android:fitsSystemWindows="true"
+    android:focusable="true"
+    android:focusableInTouchMode="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- The pages, one at a time, scrolling on under the head; Settings in their place. -->
+        <nl.stouthart.tweakerz.Behind
+            android:id="@+id/behind"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <include layout="@layout/page_actions" />
+
+            <include layout="@layout/page_commands" />
+
+            <include layout="@layout/page_system" />
+
+            <include layout="@layout/page_settings" />
+        </nl.stouthart.tweakerz.Behind>
+
+
+        <!-- While picking actions for a macro: what to do, and Save as macro once one is picked; as wide as the
+             pages' cards on a tablet. -->
+        <nl.stouthart.tweakerz.Capped
+            android:id="@+id/pick_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/card"
+            android:maxWidth="752dp"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/pick_note"
+                    style="@style/Note"
+                    android:layout_width="0dp"
+                    android:layout_marginEnd="16dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/save_macro"
+                    style="@style/Button"
+                    android:text="@string/save_macro" />
+            </LinearLayout>
+        </nl.stouthart.tweakerz.Capped>
+    </LinearLayout>
+
+    <!-- The head: the row of buttons, the tabs under it, and a line under it all. -->
+    <nl.stouthart.tweakerz.Glass
+        android:id="@+id/head"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <!-- The app's icon, 28dp in the middle of a button's 40dp and 8dp from the name; the name, with the
+             device's after it in gray, or on Settings the app's name, its › and the page's; on Actions the button to
+             pick actions for a macro, on System Undo while there's something to undo; the gear or the ✕ at the end.
+             40dp buttons with 10dp above and below. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp">
+
+            <FrameLayout
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="8dp"
+                android:importantForAccessibility="no">
+
+                <View
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/mark"
+                    android:translationY="2px"
+                    tools:ignore="PxUsage" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="horizontal">
+
+                <!-- On Settings: the app's name in green, a tap on it goes back. -->
+                <TextView
+                    android:id="@+id/above"
+                    style="@style/Heading"
+                    android:text="@string/app_name"
+                    android:textColor="@color/success"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/sep"
+                    style="@style/Heading"
+                    android:importantForAccessibility="no"
+                    android:paddingHorizontal="6dp"
+                    android:text="@string/trail_sep"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/heading"
+                    style="@style/Heading"
+                    android:accessibilityHeading="true"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/app_name"
+                    android:textColor="@color/success" />
+
+                <TextView
+                    android:id="@+id/device"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="0dp"
+                    android:textColor="@color/text2"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:id="@+id/pick"
+                style="@style/Icon"
+                android:layout_marginStart="16dp"
+                android:contentDescription="@string/pick"
+                android:src="@drawable/ic_pick" />
+
+            <ImageView
+                android:id="@+id/undo"
+                style="@style/Icon"
+                android:layout_marginStart="16dp"
+                android:contentDescription="@string/undo"
+                android:src="@drawable/ic_undo"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/gear"
+                style="@style/Icon"
+                android:layout_marginStart="16dp"
+                android:contentDescription="@string/settings"
+                android:src="@drawable/ic_settings" />
+
+            <ImageView
+                android:id="@+id/close"
+                style="@style/Icon"
+                android:layout_marginStart="16dp"
+                android:contentDescription="@string/close"
+                android:src="@drawable/ic_close"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- The tabs take the 10dp under the row of buttons, as they have their own room above their names. -->
+        <nl.stouthart.tweakerz.Tabs
+            android:id="@+id/tabs"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="-10dp">
+
+            <TextView
+                style="@style/Tab"
+                android:text="@string/actions" />
+
+            <TextView
+                style="@style/Tab"
+                android:text="@string/commands" />
+
+            <TextView
+                style="@style/Tab"
+                android:text="@string/system_tab" />
+        </nl.stouthart.tweakerz.Tabs>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/panel" />
+    </nl.stouthart.tweakerz.Glass>
+</FrameLayout>

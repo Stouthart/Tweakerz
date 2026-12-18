@@ -1,0 +1,44 @@
+# Tweakerz's actions, run as the shell, as `adb shell` runs them. A line "## Name: what it does" starts one, and the
+# lines under it, up to the next "## ", are its commands. Tags at the end of that line:
+#   [memory]   measures the memory available before and after: "Freed N MB"
+#   [storage]  the same for the free storage
+#   [confirm]  confirm first: a popup asks before it runs; a connection that drops, as with a reboot, counts as done
+#   [app]      asks which app first: $app holds its package name, as in Apps.txt
+# Unless measured, the row shows what the commands printed, in red when they exit with an error. $self holds Tweakerz's
+# own package name. In a measured action, keep an exit inside ( ): a bare one would end the shell before the second
+# sample. A line "# Model: TB323FU" before the first action, with more models after commas, keeps a file to them.
+
+## Stop apps: Stop every 3rd-party app, except Tweakerz and the Unrestricted ones, keeping their alarms and jobs
+# Not a force-stop, so a widget comes back at its next update.
+# Fails when either list can't be read, or an app can't be stopped.
+(w=$(dumpsys deviceidle whitelist) && p=$(cmd package list packages -3) || exit
+w=$(printf "%s\n" "$w" | sed -n "s/^user,\([^,]*\),.*/\1/p"; echo "$self")
+l=$(printf "%s\n" "$p" | cut -d: -f2 | grep -vxF "$w")
+printf "%s\n" "$l" | xargs -rn1 -P8 cmd activity stop-app || exit
+n=$(printf "%s\n" "$l" | grep -c .)
+case $n in 0) echo "No apps to stop" ;; 1) echo "Stopped 1 app" ;; *) echo "Stopped $n apps" ;; esac)
+
+## Compact memory: Compress the system's memory to free up RAM [memory]
+cmd activity compact system
+
+## Clear caches: Trim every app's cache files [storage]
+cmd package trim-caches 999G
+
+## Clean up ART: Remove compiled code that no app uses anymore [storage]
+pm art cleanup
+
+## Compile apps: Recompile all apps with their profiles (speed-profile)
+# One by one: -a would also visit packages removed for this user (debloat), and fail on them.
+(l=$(pm list packages) || exit
+n=0; k=0; f=
+for p in $(printf "%s\n" "$l" | cut -d: -f2); do
+  n=$((n + 1))
+  [ "$(cmd package compile -m speed-profile "$p" 2>&1)" = Success ] || { k=$((k + 1)); f="$f $p"; }
+done
+[ $k = 0 ] && echo "Compiled $n packages" || { echo "Compiled $((n - k)) of $n · Failed:$f"; exit 1; })
+
+## Trim storage: Run fstrim on the filesystem
+sm fstrim >/dev/null && echo Trimmed
+
+## Reboot: Restart the device [confirm]
+svc power reboot

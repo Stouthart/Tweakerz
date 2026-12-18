@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A fragment's head, the top of its card, which folds: its title, how many actions it has as a number after it,
+     and a chevron at the end, its glyph on the rows' edge. Open, it shows its rows under it, the title in the accent
+     and the chevron turned up. No ripple: the card opening and its chevron turning answer the tap. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:accessibilityHeading="true"
+    android:background="@drawable/list_one"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minHeight="56dp"
+    android:orientation="horizontal"
+    android:paddingVertical="14dp"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp">
+
+    <TextView
+        android:id="@+id/section_title"
+        style="@style/Label" />
+
+    <TextView
+        android:id="@+id/section_meta"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:maxLines="1"
+        android:textColor="@color/text2"
+        android:textSize="14sp" />
+
+    <ImageView
+        android:id="@+id/section_chevron"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="-6dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_expand" />
+</LinearLayout>

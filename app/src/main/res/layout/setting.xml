@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The popup for a setting: its name and a ✕; its namespace and what it was; for a new one, the namespace to put it
+     in; its value; what went wrong; Cancel and Save at the end. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout style="@style/Popup">
+
+        <include layout="@layout/popup_head" />
+
+        <TextView
+            android:id="@+id/set_was"
+            style="@style/PopupText"
+            android:textIsSelectable="true" />
+
+        <nl.stouthart.tweakerz.Choices
+            android:id="@+id/set_ns"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:layout_marginEnd="14dp"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/Segment"
+                android:text="@string/ns_global" />
+
+            <TextView
+                style="@style/Segment"
+                android:text="@string/ns_secure" />
+
+            <TextView
+                style="@style/Segment"
+                android:text="@string/ns_system" />
+        </nl.stouthart.tweakerz.Choices>
+
+        <EditText
+            android:id="@+id/set_value"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="14dp"
+            android:autofillHints=""
+            android:fontFamily="monospace"
+            android:hint="@string/value_hint"
+            android:imeOptions="actionDone"
+            android:inputType="text|textNoSuggestions"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/set_note"
+            style="@style/PopupText"
+            android:layout_marginTop="16dp"
+            android:visibility="gone" />
+
+        <LinearLayout style="@style/PopupButtons">
+
+            <TextView
+                android:id="@+id/set_cancel"
+                style="@style/Pill"
+                android:text="@string/cancel" />
+
+            <TextView
+                android:id="@+id/set_save"
+                style="@style/Pill.Go"
+                android:layout_marginStart="8dp"
+                android:text="@string/save" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The popup to choose an app in, for an action that asks for one: its name and a ✕; a search with its own ✕, and
+     the apps you installed or all of them; the apps by name, from the card's side to side, to tap one; what goes on;
+     Cancel. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Popup">
+
+    <include layout="@layout/popup_head" />
+
+    <FrameLayout
+        android:clipChildren="false"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="14dp">
+
+        <EditText
+            android:id="@+id/apps_search"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autofillHints=""
+            android:hint="@string/search_apps"
+            android:imeOptions="actionSearch"
+            android:inputType="text|textNoSuggestions"
+            android:textSize="15sp" />
+
+        <ImageView
+            android:id="@+id/apps_search_clear"
+            style="@style/Clear"
+            android:contentDescription="@string/clear" />
+    </FrameLayout>
+
+    <nl.stouthart.tweakerz.Choices
+        android:id="@+id/apps_which"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="14dp">
+
+        <TextView
+            style="@style/Segment"
+            android:text="@string/your_apps" />
+
+        <TextView
+            style="@style/Segment"
+            android:text="@string/all_apps" />
+    </nl.stouthart.tweakerz.Choices>
+
+    <!-- As tall as set in the code: the same while a search narrows it. -->
+    <ListView
+        android:id="@+id/apps_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginStart="-16dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="-2dp"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="0dp"
+        android:listSelector="@android:color/transparent" />
+
+    <TextView
+        android:id="@+id/apps_note"
+        style="@style/PopupText"
+        android:layout_marginTop="12dp"
+        android:visibility="gone" />
+
+    <LinearLayout style="@style/PopupButtons">
+
+        <TextView
+            android:id="@+id/apps_cancel"
+            style="@style/Pill"
+            android:text="@string/cancel" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,96 @@
+# Checks: actions that only read, and change nothing. They run as the shell, as those in Actions.txt.
+
+## Device health: Check crashes, updates, rollbacks and the freezer
+b=$(date -d @$(sed -n 's/^btime //p' /proc/stat) '+%F %T' 2>/dev/null)
+d=$(dumpsys dropbox 2>/dev/null | awk -v b="$b" '/^[0-9-]+ [0-9:]+ [a-z_]+_(crash|anr) / && ($1" "$2) >= b')
+l=
+if [ -n "$d" ]; then
+  set -- $(echo "$d" | tail -1)
+  l=" · Last $(dumpsys dropbox --print $1 $2 $3 2>/dev/null | sed -n 's/[[:cntrl:]]//g;/^Process: /{s///p;q;}')"
+  if t=$(date -d "$1 $2" +%s 2>/dev/null) && s=$(($(date +%s) - t)) && [ $s -ge 0 ]; then
+    m="$((s % 3600 / 60))m"
+    [ $s -lt 3600 ] || m="$((s % 86400 / 3600))h $m"
+    [ $s -lt 86400 ] || m="$((s / 86400))d $m"
+    l="$l · $m ago"
+  fi
+fi
+echo "Crashes/ANRs: $(echo "$d" | grep -c .) since boot$l"
+v=$(dumpsys package com.google.android.modulemetadata 2>/dev/null | sed -n 's/.*versionName=//p' | head -1)
+echo "Play update: $v"
+echo "Rollbacks: $(dumpsys rollback 2>/dev/null | grep -c 'state: committed') committed"
+p=$(for a in $(pm list packages -d 2>/dev/null | cut -d: -f2); do
+  (dumpsys package "$a" 2>/dev/null | grep -q 'pkgFlags.*PERSISTENT' && echo "$a") &
+done; wait)
+echo "Disabled persistent: ${p:-none}"
+echo "Frozen apps: $(dumpsys activity 2>/dev/null | sed -n 's/^ *Apps frozen: //p' | head -1)"
+
+## Memory hogs: The 5 processes that use the most memory right now
+dumpsys meminfo 2>/dev/null | sed -n '/^Total PSS by process:/,/^$/p' | sed -n 2,6p | tr -d , |
+  sed 's/^ *\([0-9]*\)K: \([^ ]*\).*/\1 \2/' | while read k p; do printf "%5d MB  %s\n" $((k / 1024)) "$p"; done
+
+## Temperatures: Android's throttling, and the hottest CPU and GPU, the battery and the skin
+t=$(dumpsys thermalservice 2>/dev/null)
+case $(echo "$t" | sed -n 's/^Thermal Status: //p' | head -1) in
+  0) s=none ;; 1) s=light ;; 2) s=moderate ;; 3) s=severe ;; 4) s=critical ;; 5) s=emergency ;; 6) s=shutdown ;;
+  *) s=unknown ;;
+esac
+echo "Throttling: $s"
+echo "$t" | sed -n '/^Current temperatures from HAL/,/^[A-Z]/p' |
+  sed -n 's/.*mValue=\([0-9.-]*\), mType=\([0-3]\),.*/\2 \1/p' | sort -k1,1n -k2,2rn |
+  awk '!seen[$1]++ { split("CPU GPU Battery Skin", n, " "); printf "%s: %.1f °C\n", n[$1 + 1], $2 }'
+
+## Battery: Its level, state, temperature, health and charge cycles
+b=$(dumpsys battery 2>/dev/null)
+v() { echo "$b" | sed -n "s/^  $1: //p" | head -1; }
+case $(v status) in
+  2) s=charging ;; 3) s=discharging ;; 4) s="not charging" ;; 5) s=full ;; *) s=unknown ;;
+esac
+case $(v health) in
+  2) h=good ;; 3) h=overheated ;; 4) h=dead ;; 5) h="over voltage" ;; 7) h=cold ;; *) h=failing ;;
+esac
+echo "Level: $(v level)% · $s"
+echo "Temperature: $(awk -v t="$(v temperature)" 'BEGIN { printf "%.1f", t / 10 }') °C"
+echo "Health: $h"
+c=$(cat /sys/class/power_supply/battery/cycle_count 2>/dev/null) || c="not readable on this device"
+echo "Charge cycles: $c"
+
+## Wi-Fi check: The network, its standard and band, the signal, the link speed and the router's ping
+w=$(cmd wifi status 2>/dev/null | grep -m1 'WifiInfo: SSID: ' | tr , '\n')
+f() { echo "$w" | sed -n "s/^ *$1: //p" | head -1; }
+r=$(f RSSI)
+q=weak; [ "$r" -ge -75 ] && q=fair; [ "$r" -ge -67 ] && q=good; [ "$r" -ge -55 ] && q=excellent
+m=$(f Frequency); m=${m%MHz}
+b="2.4 GHz"; [ "$m" -ge 5000 ] && b="5 GHz"; [ "$m" -ge 5925 ] && b="6 GHz"
+case $(f 'Wi-Fi standard') in
+  11n) g="Wi-Fi 4" ;; 11ac) g="Wi-Fi 5" ;; 11ax) g="Wi-Fi 6" ;; 11be) g="Wi-Fi 7" ;; *) g="Wi-Fi" ;;
+esac
+echo "Network: $(f 'WifiInfo: SSID' | tr -d '"')"
+echo "Standard: $g · $b"
+echo "Signal: $r dBm · $q"
+echo "Link speed: $(f 'Link speed' | sed 's/Mbps/ Mbps/')"
+gw=$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* via \([^ ]*\) .*/\1/p' | head -1)
+if [ -n "$gw" ]; then
+  a=$(ping -c 5 -i 0.2 -W 1 "$gw" 2>/dev/null | sed -n 's|^rtt [^=]*= [^/]*/\([^/]*\)/.*|\1|p')
+  echo "Router: $(awk -v a="$a" 'BEGIN { if (a == "") print "no answer"; else printf "%.1f ms on average", a }')"
+fi
+
+## App info: An app's version, updates and source, and how freely it may run [app]
+d=$(dumpsys package "$app" 2>/dev/null)
+v() { echo "$d" | sed -n "s/^ *$1=//p" | head -1 | cut -d' ' -f1; } # Its first word
+t() { echo "$d" | sed -n "s/^ *$1=//p" | head -1 | cut -d' ' -f1-2; } # A date and time
+echo "Version: $(v versionName) (code $(v versionCode))"
+u=$(t lastUpdateTime)
+case $u in 1970-*) echo "Updated: never (built in)" ;; *) echo "Updated: $u · installed $(v firstInstallTime)" ;; esac
+i=$(v installerPackageName)
+w=sideloaded; echo "$d" | grep -q '^ *pkgFlags=\[.* SYSTEM ' && w="built in"
+case $i in com.android.vending) i="Play Store" ;; null | "") i=$w ;; esac
+echo "From: $i"
+case $(am get-standby-bucket "$app" 2>/dev/null) in
+  5) k=exempted ;; 10) k=active ;; 20) k="working set" ;; 30) k=frequent ;; 40) k=rare ;; 45) k=restricted ;;
+  50) k=never ;; *) k=unknown ;;
+esac
+echo "Standby bucket: $k"
+a=allowed; cmd appops get "$app" RUN_ANY_IN_BACKGROUND 2>/dev/null | grep -q ': ignore' && a="not allowed"
+u=optimized; dumpsys deviceidle whitelist 2>/dev/null | grep -q ",$app," && u=unrestricted
+pm list packages -d 2>/dev/null | grep -qx "package:$app" && echo "State: disabled"
+echo "Background: $a · Battery: $u"

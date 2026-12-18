@@ -1,0 +1,24 @@
+# Actions on one app: each asks which app first, then runs with $app set to its package name. Tweakerz itself isn't
+# in the list: an action on it would end it.
+
+## Stop app: Stop one app, keeping its alarms and jobs [app]
+am stop-app "$app"
+
+## Clear app cache: Delete one app's cache files [storage] [app]
+pm clear --cache-only "$app"
+
+## Compile app: Recompile one app with its profile (speed-profile) [app]
+o=$(cmd package compile -m speed-profile -f "$app" 2>&1)
+[ "$o" = Success ] || { echo "$o"; exit 1; }
+
+## No background: Keep one app from running in the background [app]
+cmd appops set "$app" RUN_ANY_IN_BACKGROUND ignore
+
+## Allow background: Let one app run in the background again [app]
+cmd appops set "$app" RUN_ANY_IN_BACKGROUND allow
+
+## Disable app: Turn one app off, its icon too, until it's enabled again [confirm] [app]
+pm disable-user --user 0 "$app" >/dev/null
+
+## Enable app: Turn a disabled app back on [app]
+pm enable --user 0 "$app" >/dev/null

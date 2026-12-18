@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The popup for an action: saving a command that went well as one, a name and what it does; or editing one, its
+     commands and tags too, or deleting it; or the same for a macro, its actions' names for commands. Its name and a ✕
+     at the top; what went wrong above the buttons; Delete at the start, Cancel and Save at the end. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout style="@style/Popup">
+
+        <include layout="@layout/popup_head" />
+
+        <EditText
+            android:id="@+id/edit_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="14dp"
+            android:autofillHints=""
+            android:hint="@string/name_hint"
+            android:imeOptions="actionNext"
+            android:inputType="text|textCapSentences"
+            android:textSize="15sp" />
+
+        <EditText
+            android:id="@+id/edit_about"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="14dp"
+            android:autofillHints=""
+            android:hint="@string/about_hint"
+            android:imeOptions="actionNext"
+            android:inputType="text|textCapSentences"
+            android:textSize="15sp" />
+
+        <LinearLayout
+            android:id="@+id/edit_more"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="14dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/edit_lines_label"
+                style="@style/Label"
+                android:layout_marginTop="20dp"
+                android:labelFor="@+id/edit_commands"
+                android:text="@string/commands_label" />
+
+            <EditText
+                android:id="@+id/edit_commands"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:autofillHints=""
+                android:fontFamily="monospace"
+                android:gravity="top"
+                android:inputType="textMultiLine|textNoSuggestions"
+                android:maxLines="12"
+                android:minLines="3"
+                android:scrollbars="vertical"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:id="@+id/edit_measure_box"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Label"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/measure" />
+
+                <nl.stouthart.tweakerz.Choices
+                    android:id="@+id/edit_measure"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <TextView
+                        style="@style/Segment"
+                        android:text="@string/none" />
+
+                    <TextView
+                        style="@style/Segment"
+                        android:text="@string/memory" />
+
+                    <TextView
+                        style="@style/Segment"
+                        android:text="@string/storage" />
+                </nl.stouthart.tweakerz.Choices>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/edit_confirm_box"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Label"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/confirm_first" />
+
+                <nl.stouthart.tweakerz.Choices
+                    android:id="@+id/edit_confirm"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <TextView
+                        style="@style/Segment"
+                        android:text="@string/off" />
+
+                    <TextView
+                        style="@style/Segment"
+                        android:text="@string/on" />
+                </nl.stouthart.tweakerz.Choices>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/edit_app_box"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Label"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/app_first" />
+
+                <nl.stouthart.tweakerz.Choices
+                    android:id="@+id/edit_app"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <TextView
+                        style="@style/Segment"
+                        android:text="@string/off" />
+
+                    <TextView
+                        style="@style/Segment"
+                        android:text="@string/on" />
+                </nl.stouthart.tweakerz.Choices>
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/edit_note"
+            style="@style/PopupText"
+            android:layout_marginTop="16dp"
+            android:visibility="gone" />
+
+        <LinearLayout style="@style/PopupButtons">
+
+            <TextView
+                android:id="@+id/edit_delete"
+                style="@style/Pill"
+                android:text="@string/delete"
+                android:textColor="@color/warning" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/edit_cancel"
+                style="@style/Pill"
+                android:text="@string/cancel" />
+
+            <TextView
+                android:id="@+id/edit_save"
+                style="@style/Pill.Go"
+                android:layout_marginStart="8dp"
+                android:text="@string/save" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

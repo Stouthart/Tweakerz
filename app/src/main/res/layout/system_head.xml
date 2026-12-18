@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Over the settings: the search, by name or value, with its ✕, the namespace to look in, and how many show of how
+     many, or what went wrong reading them; then Find changes, and what it and the head's Undo did. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="16dp"
+    android:paddingBottom="16dp">
+
+    <LinearLayout style="@style/Card">
+
+        <FrameLayout
+            android:clipChildren="false"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <EditText
+                android:id="@+id/search"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:autofillHints=""
+                android:hint="@string/search_hint"
+                android:imeOptions="actionSearch"
+                android:inputType="text|textNoSuggestions"
+                android:textSize="15sp" />
+
+            <ImageView
+                android:id="@+id/search_clear"
+                style="@style/Clear"
+                android:contentDescription="@string/clear" />
+        </FrameLayout>
+
+        <nl.stouthart.tweakerz.Choices
+            android:id="@+id/namespace"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp">
+
+            <TextView
+                style="@style/Segment"
+                android:text="@string/all" />
+
+            <TextView
+                style="@style/Segment"
+                android:text="@string/ns_global" />
+
+            <TextView
+                style="@style/Segment"
+                android:text="@string/ns_secure" />
+
+            <TextView
+                style="@style/Segment"
+                android:text="@string/ns_system" />
+        </nl.stouthart.tweakerz.Choices>
+
+        <TextView
+            android:id="@+id/system_note"
+            style="@style/Note"
+            android:layout_marginTop="16dp" />
+
+        <TextView
+            android:id="@+id/find_changes"
+            style="@style/Button"
+            android:layout_marginTop="20dp"
+            android:text="@string/find_changes" />
+
+        <TextView
+            android:id="@+id/tool_note"
+            style="@style/Note"
+            android:layout_marginTop="10dp"
+            android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

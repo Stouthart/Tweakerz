@@ -1,0 +1,216 @@
+<resources>
+    <style name="Theme.Tweakerz" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="android:colorAccent">@color/accent_text</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/text2</item>
+        <!-- Roboto for all text, by its own name: a device's theme may put its own font under "sans-serif". -->
+        <item name="android:fontFamily">roboto</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_bars</item>
+    </style>
+
+    <style name="Card">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/card</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">20dp</item>
+    </style>
+
+    <!-- A page's name, in its head. -->
+    <style name="Heading">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:fontFamily">roboto</item>
+        <item name="android:textFontWeight">500</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">22sp</item>
+    </style>
+
+    <!-- A card's title. -->
+    <style name="Title">
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:fontFamily">roboto</item>
+        <item name="android:textFontWeight">500</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">20sp</item>
+    </style>
+
+    <!-- A setting's name on a card, and a gauge's. -->
+    <style name="Label">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:fontFamily">roboto</item>
+        <item name="android:textFontWeight">500</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <!-- What a card says under a setting, or beside a gauge's name: gray, 15sp. -->
+    <style name="Note">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/text2</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <!-- A choice in a row of them (Choices): its name over the row's track, or over the pill when chosen. -->
+    <style name="Segment">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:foreground">@drawable/press</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:paddingHorizontal">6dp</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <!-- A tab under the head (Tabs): its name, and under it the room of the chosen one's line. No ripple under the
+         finger: the line and the page say what was tapped. -->
+    <style name="Tab">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:paddingHorizontal">10dp</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <!-- A round icon button: 40dp, its 22dp glyph on the panel's gray. -->
+    <style name="Icon">
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:background">@drawable/round</item>
+        <item name="android:focusable">true</item>
+        <item name="android:padding">9dp</item>
+    </style>
+
+    <!-- A row's name, in a list: one line, in a line's room of 22sp. -->
+    <style name="RowTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:fontFamily">roboto</item>
+        <item name="android:textFontWeight">500</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:minHeight">22sp</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <!-- The small gray line under a row's name. -->
+    <style name="Meta">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">19sp</item>
+        <item name="android:textColor">@color/text2</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <!-- A popup: a floating window over the screen, dimmed a little, the card its only ground. -->
+    <style name="Ask" parent="Theme.Tweakerz">
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.35</item>
+    </style>
+
+    <!-- A popup's card: 16dp around, but 2dp at the end, where its ✕ reaches out; what's in it ends 14dp further in,
+         on the ✕'s glyph. -->
+    <style name="Popup">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/card</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingEnd">2dp</item>
+        <item name="android:paddingBottom">16dp</item>
+    </style>
+
+    <!-- What a popup says: gray, 13sp, ending on its ✕'s glyph. -->
+    <style name="PopupText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginEnd">14dp</item>
+        <item name="android:textColor">@color/text2</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <!-- A popup's buttons at its end, 16dp under what's above, Cancel first. -->
+    <style name="PopupButtons">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">16dp</item>
+        <item name="android:layout_marginEnd">14dp</item>
+        <item name="android:gravity">end|center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+
+    <!-- A text button on the panel's gray, as a popup's Cancel. -->
+    <style name="Pill">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:paddingHorizontal">18dp</item>
+        <item name="android:background">@drawable/pill</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:fontFamily">roboto</item>
+        <item name="android:textFontWeight">500</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <!-- The pill that does what a popup is for: on the accent. -->
+    <style name="Pill.Go">
+        <item name="android:background">@drawable/button</item>
+        <item name="android:textColor">@color/on_accent</item>
+    </style>
+
+    <!-- A flat round icon button, the glyph alone, as a popup's ✕. -->
+    <style name="Icon.Flat">
+        <item name="android:background">@drawable/flat</item>
+    </style>
+
+    <!-- A box's ✕, a gray 20dp disc at its end: shown while the box holds text (clearedBy, which leaves it room and
+         lines it up with the text). Its 40dp count as 20 in the box's frame: a lower box, as One UI's of 29dp, keeps
+         its height when it shows, and what's under it its place; the frame lets it draw past its edges. -->
+    <style name="Clear" parent="Icon.Flat">
+        <item name="android:layout_gravity">end|center_vertical</item>
+        <!-- Each on its own: a negative layout_marginVertical reads as none. -->
+        <item name="android:layout_marginBottom">-10dp</item>
+        <item name="android:layout_marginTop">-10dp</item>
+        <item name="android:padding">10dp</item>
+        <item name="android:src">@drawable/ic_cancel</item>
+        <item name="android:tint">@color/text2</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
+    <style name="Button">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:minWidth">120dp</item>
+        <item name="android:paddingHorizontal">24dp</item>
+        <item name="android:background">@drawable/button</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:fontFamily">roboto</item>
+        <item name="android:textFontWeight">500</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/on_accent</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+</resources>

@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Actions: memory and storage as two gauges on a card, and under it the actions, a card for each fragment that
+     folds. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page_actions"
+    android:accessibilityPaneTitle="@string/actions"
+    android:clipToPadding="false"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <nl.stouthart.tweakerz.Capped
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxWidth="752dp"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- Each gauge: its name, what is free of how much at the end of that line, and the bar 10dp under it,
+                 filled as far as is in use. -->
+            <LinearLayout style="@style/Card">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Label"
+                        android:text="@string/memory"
+                        android:textColor="@color/text2" />
+
+                    <TextView
+                        android:id="@+id/memory_text"
+                        style="@style/Note"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:gravity="end" />
+                </LinearLayout>
+
+                <nl.stouthart.tweakerz.Gauge
+                    android:id="@+id/memory_gauge"
+                    android:layout_width="match_parent"
+                    android:layout_height="8dp"
+                    android:layout_marginTop="10dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Label"
+                        android:text="@string/storage"
+                        android:textColor="@color/text2" />
+
+                    <TextView
+                        android:id="@+id/storage_text"
+                        style="@style/Note"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:gravity="end" />
+                </LinearLayout>
+
+                <nl.stouthart.tweakerz.Gauge
+                    android:id="@+id/storage_gauge"
+                    android:layout_width="match_parent"
+                    android:layout_height="8dp"
+                    android:layout_marginTop="10dp" />
+            </LinearLayout>
+
+            <!-- Each fragment's card: its head (section.xml), and when open its rows (row.xml), a line of the page's
+                 ground between them; or why there are none. -->
+            <LinearLayout
+                android:id="@+id/fragments"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/fragments_note"
+                style="@style/Note"
+                android:layout_marginTop="24dp"
+                android:paddingHorizontal="16dp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </nl.stouthart.tweakerz.Capped>
+</ScrollView>

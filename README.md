@@ -1,0 +1,165 @@
+<!-- 1.0 - Copyright (C) 2026 Stouthart. All rights reserved. -->
+
+# Tweak your Android device as the adb shell, without a computer
+
+A small Android app that runs commands as the adb shell on the device itself. It pairs once with the device's own **Wireless debugging**, and from then on switches it on for a command and off again after. With the shell's powers it does what an app alone may not: free memory and storage, compile apps, stop or disable an app, change hidden system settings, and look into the system, each with a tap. Its actions are plain text files of shell commands, which you can edit, add to and combine into macros. No computer, no root, no ads, no account, and nothing beyond Android itself: the app is about 187 KB. It connects to the device itself alone; on the network it only looks for the device's own Wireless debugging.
+
+<p align="center"><img src="docs/screenshot-legion.jpg" width="360" alt="Tweakerz on a Lenovo Legion Tab, in light mode: the head with the app's name in green, the device's name beside it, its first part blurred, Legion Tab, and the buttons to combine actions into a macro and for Settings; the tabs Actions, Commands and System, Actions chosen; Memory, 6.3 GB free of 11.8 GB, and Storage, 176 GB free of 256 GB, each with a blue gauge; the Actions card open with its 7 actions, Stop apps, Compact memory, Clear caches, Clean up ART, Compile apps, Trim storage and Reboot, each with what it does under it; and the Apps, Checks, Legion and Macros cards closed, with 7, 6, 3 and 3"></p>
+
+This is **version 1.0**. The [release notes](RELEASE.md) list what each version changed.
+
+## What it does
+
+| Tab      | What it does                                                                                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Actions  | **Memory** and **Storage**, each with what's free and a gauge for what's in use; under them a card for each fragment file, such as **Actions**, **Apps**, **Checks** and **Macros**, with its actions as rows: a tap runs one |
+| Commands | A command of your own, run as the shell, with what it printed and its exit code; **Save** keeps one that went well as an action                                             |
+| System   | Every system setting, global, secure and system, to search, change or add; **Find changes**, which shows what a change elsewhere changed underneath, and **Undo** |
+| Settings | The gear: **Wireless debugging**, Off or On, and **Pair**; the **Fragments** folder; **Appearance**: System, Light or Dark                                                    |
+
+## Requirements
+
+- **Android 16** or newer, with **Developer options** on
+- **Wi-Fi**: Wireless debugging works only on a Wi-Fi network, so each command needs one
+- To build it yourself: **JDK 21** and the **Android SDK** command-line tools with `platforms;android-37.0` and `build-tools;37.0.0`. The project brings its own Gradle.
+
+Developed on a **Samsung Galaxy S25 Edge** (One UI 9, Android 17), a **Lenovo Legion Tab** (ZUI 18.5, Android 17) and a **RedMagic Astra** (REDMAGIC OS 11, Android 16). Other devices should work alike, as Wireless debugging is Android's own; the pairing window opens differently per system (see [Setup](#setup)).
+
+## Installation
+
+Download `Tweakerz-1.0.apk` from the [latest release] and open it on the device; Android asks to allow installing apps from that source first. Or install it from a computer with the device connected over USB or wireless debugging:
+
+```bash
+adb install Tweakerz-1.0.apk
+```
+
+No permission needs granting from a computer: Tweakerz has the shell grant its one special permission as it pairs.
+
+### Building it yourself
+
+```bash
+git clone https://github.com/Stouthart/Tweakerz.git
+cd Tweakerz
+echo "sdk.dir=$ANDROID_HOME" >local.properties   # the SDK's location
+./gradlew assembleRelease
+adb install app/build.nosync/outputs/apk/release/app-release.apk
+```
+
+`./gradlew test` runs the unit tests, on the computer: the adb connection and the shell protocol, pairing's SPAKE2 and its curve, the adb key, the fragment files, the built-in actions, and reading and comparing settings.
+
+Your build is signed with your own debug key, the release APK with mine. Android won't update one with the other, so uninstall the downloaded app before installing your own build, and pair again afterward.
+
+[latest release]: https://github.com/Stouthart/Tweakerz/releases/latest
+
+## Setup
+
+1. Turn on **Developer options**, if they aren't: in Settings, tap the build number seven times.
+2. In Tweakerz, tap the gear, then **Pair**. On Android 17, Tweakerz first asks for access to devices on the local network: it needs that to find Wireless debugging.
+3. Developer options opens at **Wireless debugging**, with Tweakerz's pairing window beside it: a small window floating over Settings where the system has floating windows, as One UI and ZUI, or the other half of a split screen, as on REDMAGIC OS.
+4. Turn **Wireless debugging** on, tap **Pair device with pairing code**, and type the six-digit code on the pairing window's number pad.
+5. The pairing window says **Paired.** in green. The shell has granted Tweakerz the permission to switch Wireless debugging itself, which it does from then on.
+
+Android forgets a pairing that isn't used for 7 days, unless **Disable adb authorization timeout** is on in Developer options. Tweakerz then says so, and **Pair** is back in Settings.
+
+To edit actions and save your own, choose a folder under **Fragments** › **Choose folder**, such as `Documents/Tweakerz`. A folder without `.txt` files gets Tweakerz's own: `Actions.txt`, `Apps.txt`, `Checks.txt` and `Macros.txt`. Without a folder, those show as they are, and can't be edited. An update of Tweakerz doesn't change the files in your folder.
+
+## Usage
+
+- **Run:** a tap on a row runs its action. The row says **Working…**, then what came of it: **Done** or **Freed 312 MB** in green, what the commands printed in gray, **Failed (exit 1)** in red with what went wrong. One row shows a result at a time, the latest. One command runs at a time.
+- **Confirm first:** an action tagged so, as **Reboot**, asks in a popup before it runs.
+- **A first look:** an action new in the folder, or changed outside Tweakerz, in its name, tags or commands, shows itself as its file has it before it first runs; **Run** goes on, and from then on a tap runs it at once. So does a macro whose actions or their order changed, and it shows those of its actions that are new or changed. Tweakerz's own actions, and those written in its editor or saved from Commands, run at once.
+- **On one app:** an action tagged so asks which app first: **Your apps** or **All apps**, by name, to search by name or package. The result starts with the app's name, such as **Spotify: Done**.
+- **Edit:** a long press on a row opens the action, to change its name, what it does, its commands and its tags, or to delete it. Tweakerz writes the change into its file, unless the file changed meanwhile.
+- **Macros:** the numbered-list button in the head picks actions for a new macro: tap them in the order they should run, then **Save as macro**. A tap on a macro runs its actions one after another, as one, up to the first that fails.
+- **Gauges:** read every 5 seconds while they're in sight; a gauge turns red from 90% in use. **Storage** counts caches as used: clearing them shows.
+- **Commands:** type a command and tap **Run**, or Go on the keyboard. A command that went well can be saved as an action in `Saved.txt`. The ✕ in the box empties it, as in the searches.
+- **System:** the list is read when the tab first shows, and anew with a tap on the tab. A tap on a setting changes it; a name no setting has gives **Add**.
+
+## Fragments
+
+A fragment is a `.txt` file in the folder, a card on the Actions tab named after the file. Each action starts with a line `## Name: what it does`, with tags at its end; its commands are the lines under it, up to the next `## `. They run as `adb shell` runs them, as one script.
+
+```text
+# Model: TB323FU, SM-S937B
+
+## Dark theme: Switch the system to dark mode [confirm]
+cmd uimode night yes
+```
+
+| Tag         | What it does                                                                                                                  |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `[memory]`  | Measures the memory available before and after: **Freed 312 MB**, or **Nothing freed**                                         |
+| `[storage]` | The same for the free storage                                                                                                  |
+| `[confirm]` | A popup asks before it runs. A connection that drops while it runs, as with a reboot, counts as done                           |
+| `[app]`     | Asks which app first, and sets `$app` to its package name                                                                      |
+
+- **Model lines:** a line `# Model:` before the first action keeps the file to the devices named, by model, with commas between them; Settings shows this device's model. Without one, a file is for every device.
+- **Order:** the cards follow the file names. A number and an underscore before a name, as in `1_Actions.txt`, order them without showing in the title.
+- **`$self`** holds Tweakerz's own package name, as **Stop apps** uses to leave it running.
+- **Measured actions:** the commands' own output goes nowhere. Keep an `exit` inside `( )`: a bare one would end the shell before the second sample.
+- **Macros** live in `Macros.txt`: each line under a macro's `##` line names an action. A macro confirms first when one of its actions does, and asks for an app when one of them does; its own tag measures it as a whole. A macro whose action's name is in more than one file doesn't run: rename one.
+- **Saved.txt** holds the commands saved from the Commands tab, as actions.
+
+### Tweakerz's own
+
+| File        | Action             | What it does                                                                                     |
+| ----------- | ------------------ | ------------------------------------------------------------------------------------------------ |
+| Actions.txt | **Stop apps**      | Stops every 3rd-party app, except Tweakerz and those with Unrestricted battery use, keeping their alarms and jobs |
+|             | **Compact memory** | Compresses the system's memory to free up RAM, measured                                           |
+|             | **Clear caches**   | Trims every app's cache files, measured                                                           |
+|             | **Clean up ART**   | Removes compiled code that no app uses anymore, measured                                         |
+|             | **Compile apps**   | Recompiles all apps with their profiles (speed-profile), one by one                              |
+|             | **Trim storage**   | Runs fstrim on the filesystem                                                                    |
+|             | **Reboot**         | Restarts the device, after a confirm                                                             |
+| Apps.txt    | **Stop app**, **Clear app cache**, **Compile app** | Each on one app                                                                  |
+|             | **No background**, **Allow background** | Keeps one app from running in the background, or lets it again                             |
+|             | **Disable app**, **Enable app** | Turns one app off, its icon too, after a confirm, or back on                                   |
+| Checks.txt  | **Device health**  | Crashes and app-not-responding reports since the last restart, the last one's app, updates, rollbacks and the freezer |
+|             | **Memory hogs**    | The 5 processes that use the most memory right now                                               |
+|             | **Temperatures**   | Android's throttling, and the hottest CPU and GPU, the battery and the skin                      |
+|             | **Battery**        | Its level, state, temperature, health and charge cycles, where the device lets the shell read them |
+|             | **Wi-Fi check**    | The network, its standard and band, the signal, the link speed and the router's ping            |
+|             | **App info**       | An app's version, updates and source, and how freely it may run                                  |
+| Macros.txt  | **Boost**          | Stop apps and Compact memory, measured                                                           |
+|             | **Clear**          | Clear caches and Clean up ART, measured                                                          |
+|             | **Optimize**       | Clean up ART, Compile apps and Trim storage, then Reboot, after a confirm                        |
+
+Checks only read, and change nothing.
+
+## System
+
+- **Find changes:** a tap notes every setting, system property and feature flag. Change something elsewhere, as in Android's Settings, and come back, or tap **Compare**: the list shows what changed, as was → now. A setting in it can be set from there; **Show all** brings the list back.
+- **Undo:** the arrow beside the gear, on System while there's something to undo, puts back the latest change: one made in the list, a setting added there included, or all the settings Find changes found changed, as they were. Each tap goes one step further back. Properties and feature flags stay as they are, and so does Wireless debugging's own setting, which Tweakerz switches itself. The steps last while the app is open.
+
+## Permissions
+
+| Permission                | Why                                                                                                                                                         |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INTERNET`                | The connection to the device's own Wireless debugging (127.0.0.1), and the search for its port                                                              |
+| `ACCESS_LOCAL_NETWORK`    | On Android 17, finding Wireless debugging's pairing and connection ports by mDNS: asked as you first tap **Pair**                                          |
+| `WRITE_SECURE_SETTINGS`, granted by the shell as it pairs | Switching Wireless debugging on and off, and changing global and secure settings without a round trip through the shell                   |
+| `QUERY_ALL_PACKAGES`      | The list of apps to choose from, for an action on one app                                                                                                  |
+
+## Notes
+
+- **The key:** Tweakerz makes its own adb key on the device, as the adb tool does on a computer, and keeps it encrypted with a key in Android's keystore. It isn't in Android's backups, nor moved to a new device. Whoever has it has the shell.
+- **The folder:** whoever can write into the fragments folder could have Tweakerz run commands as the shell. That's why an action new or changed there shows itself before its first run (see [Usage](#usage)). Still, choose a folder only you write to.
+- **Wireless debugging** is on only while a command runs, unless it was on already: then it stays on. While Tweakerz runs one, other devices on the Wi-Fi can see that the device offers Wireless debugging, but only a paired key gets in.
+- **After a restart,** Android can keep Wireless debugging set to on without running it. Tweakerz then switches it off and on itself, which makes its first command a few seconds slower.
+- **A command** gets no input: one that reads some, as `cat` on its own, ends at once. Of what it prints, Tweakerz keeps 4 MB, and says where it cut off the rest. One that prints nothing for 30 minutes is given up, as failed.
+- **Colors:** green when Tweakerz knows a result is good, gray for what a command printed, red for a failure. Tweakerz can't tell good news from bad in what a command prints.
+- The screen stays upright on a phone; on a tablet, from 600dp wide, it turns.
+- The text is Roboto, asked for by its own name: a device's theme can put a font of its own under Android's default name. A device without Roboto shows its system font.
+- Build output goes to `build.nosync` folders, which iCloud Drive doesn't sync.
+
+## Credits
+
+The icons are Google's Material Icons `backspace`, `cancel`, `close`, `expand_more`, `format_list_numbered`, `settings` and `undo`, and the launcher icon is drawn after `tune`, under the Apache License 2.0.
+
+## License
+
+Copyright (C) 2026 Stouthart. All rights reserved.
+
+_The source code in this repository is free for personal use. However, it is NOT published under a software license. This implies - as stated in the [GitHub Docs] - that standard copyright law applies, meaning the owner retains all rights to the source code and no one may reproduce, distribute, or create derivative works from this work._
+
+[GitHub Docs]: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository
