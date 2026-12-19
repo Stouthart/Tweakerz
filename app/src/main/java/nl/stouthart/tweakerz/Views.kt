@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RenderEffect
@@ -15,8 +16,10 @@ import android.text.TextWatcher
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 
 private const val FULL = 0.9f // A gauge filled this far, or further, is nearly full: worth a look
@@ -27,6 +30,15 @@ var View.shown: Boolean
     set(v) {
         visibility = if (v) View.VISIBLE else View.GONE
     }
+
+/** Its corners rounded by [dp], what it draws cut to them: the app's icon in the head, as a launcher shows it. */
+fun View.rounded(dp: Int) {
+    clipToOutline = true
+    outlineProvider = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) =
+            outline.setRoundRect(0, 0, view.width, view.height, dp * view.resources.displayMetrics.density)
+    }
+}
 
 /** Calls [f] with the text each time it has changed. */
 fun EditText.changed(f: (String) -> Unit) = addTextChangedListener(object : TextWatcher {
@@ -163,7 +175,9 @@ private const val LINE_DP = 3
 
 /**
  * The tabs under the head: each as wide as its name, the chosen one marked by a line under it, not by a heavier name,
- * which would move its neighbors. The tabs are its children.
+ * which would move its neighbors. The tabs are its children. It sits in a [HorizontalScrollView]: where the screen has
+ * no room for them all, as with a large font, the row scrolls sideways, with the chosen one brought to its middle, as
+ * far as the row's ends allow.
  */
 class Tabs(context: Context, attrs: AttributeSet?) : LinearLayout(context, attrs) {
     private val line = context.getDrawable(R.drawable.tab_line)!!
@@ -182,7 +196,19 @@ class Tabs(context: Context, attrs: AttributeSet?) : LinearLayout(context, attrs
     fun choose(to: Int) {
         for (i in 0 until childCount) getChildAt(i).isSelected = i == to // TalkBack says "Selected" on the chosen one.
         chosen = to
+        if (isLaidOut) center()
         invalidate()
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (changed) post { center() } // Once the row that holds it is laid out too
+    }
+
+    private fun center() {
+        val row = parent as HorizontalScrollView
+        val v = getChildAt(chosen) ?: return
+        row.scrollTo(left + v.left + v.width / 2 - row.width / 2, 0) // The row stops it at its ends
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -193,18 +219,22 @@ class Tabs(context: Context, attrs: AttributeSet?) : LinearLayout(context, attrs
 }
 
 /**
- * A gauge: a capsule of the panel's gray, filled from its start as far as [fraction]: with the accent, or the warning's
- * red from [FULL] on.
+ * A gauge: a capsule of the panel's gray, filled from its start as far as [fraction]: in green while there's room, or
+ * the warning's red from [FULL] on.
  */
 class Gauge(context: Context, attrs: AttributeSet?) : View(context, attrs) {
+    private val success = context.getColor(R.color.success)
+    private val warning = context.getColor(R.color.warning)
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.panel) }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.accent) }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = success }
 
-    /** How far it's filled, 0 to 1. */
+    /** How far it's filled, 0 to 1; drawn again only when that changed. */
     var fraction = 0f
         set(f) {
-            field = f.coerceIn(0f, 1f)
-            fill.color = context.getColor(if (field >= FULL) R.color.warning else R.color.accent)
+            val to = f.coerceIn(0f, 1f)
+            if (to == field) return
+            field = to
+            fill.color = if (to >= FULL) warning else success
             invalidate()
         }
 

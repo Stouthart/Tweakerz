@@ -126,7 +126,7 @@ internal class Adb private constructor(private val socket: SSLSocket) : Closeabl
             const val STDOUT = 1
             const val STDERR = 2
             const val EXIT = 3
-            const val MAX_KEPT_MB = 4 // Find changes' own read is under 1 MB
+            const val MAX_KEPT_MB = 4 // The settings' list and the properties' are each under 1 MB
             const val MAX_KEPT = MAX_KEPT_MB * 1024 * 1024
         }
     }

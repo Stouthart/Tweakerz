@@ -244,9 +244,13 @@ internal object Folder {
         return true
     }
 
-    /** Tweakerz's own actions and macros, as name and text: a new folder's files, and what shows without one. */
+    /**
+     * Tweakerz's own actions and macros, as name and text: a new folder's files, and what shows without one. Numbered
+     * for the cards' order: the actions, the macros made of them, those on one app, then the checks, which only read.
+     */
     fun starters(context: Context): List<Pair<String, String>> =
-        listOf(ACTIONS to R.raw.actions, APPS to R.raw.apps, CHECKS to R.raw.checks, MACROS to R.raw.macros)
+        listOf("1_$ACTIONS" to R.raw.actions, "2_$MACROS" to R.raw.macros, "3_$APPS" to R.raw.apps,
+            "4_$CHECKS" to R.raw.checks)
             .map { (name, id) -> name to context.resources.openRawResource(id).bufferedReader().use { it.readText() } }
 }
 

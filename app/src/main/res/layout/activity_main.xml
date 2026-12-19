@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The pages, and over them the head: frosted glass, the pages scrolling on under it. With Android's own views and
-     shapes: no library. The root takes the focus when a box lets go of it, a tab or Settings away: unseen. -->
+<!-- The pages, and over them the head: frosted glass, the pages scrolling on under it; while picking actions for a
+     macro, the bar to save it, frosted glass over their foot. With Android's own views and shapes: no library. The
+     root takes the focus when a box lets go of it, a tab or Settings away: unseen. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/root"
@@ -11,39 +12,45 @@
     android:focusable="true"
     android:focusableInTouchMode="true">
 
-    <LinearLayout
+    <!-- The pages, one at a time, scrolling on under the head; Settings in their place. -->
+    <nl.stouthart.tweakerz.Behind
+        android:id="@+id/behind"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layout_height="match_parent">
 
-        <!-- The pages, one at a time, scrolling on under the head; Settings in their place. -->
-        <nl.stouthart.tweakerz.Behind
-            android:id="@+id/behind"
+        <include layout="@layout/page_actions" />
+
+        <include layout="@layout/page_commands" />
+
+        <include layout="@layout/page_system" />
+
+        <include layout="@layout/page_properties" />
+
+        <include layout="@layout/page_settings" />
+    </nl.stouthart.tweakerz.Behind>
+
+    <!-- While picking actions for a macro: frosted glass over the page's foot, as the head is over its top, a line
+         on its top edge; in it what to do, and Save as macro once one is picked, as wide as the pages' cards on a
+         tablet. -->
+    <nl.stouthart.tweakerz.Glass
+        android:id="@+id/pick_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <View
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
+            android:layout_height="1dp"
+            android:background="@color/panel" />
 
-            <include layout="@layout/page_actions" />
-
-            <include layout="@layout/page_commands" />
-
-            <include layout="@layout/page_system" />
-
-            <include layout="@layout/page_settings" />
-        </nl.stouthart.tweakerz.Behind>
-
-
-        <!-- While picking actions for a macro: what to do, and Save as macro once one is picked; as wide as the
-             pages' cards on a tablet. -->
         <nl.stouthart.tweakerz.Capped
-            android:id="@+id/pick_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@color/card"
             android:maxWidth="752dp"
             android:paddingHorizontal="16dp"
-            android:paddingVertical="12dp"
-            android:visibility="gone">
+            android:paddingVertical="12dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -64,7 +71,7 @@
                     android:text="@string/save_macro" />
             </LinearLayout>
         </nl.stouthart.tweakerz.Capped>
-    </LinearLayout>
+    </nl.stouthart.tweakerz.Glass>
 
     <!-- The head: the row of buttons, the tabs under it, and a line under it all. -->
     <nl.stouthart.tweakerz.Glass
@@ -73,10 +80,12 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-        <!-- The app's icon, 28dp in the middle of a button's 40dp and 8dp from the name; the name, with the
-             device's after it in gray, or on Settings the app's name, its › and the page's; on Actions the button to
-             pick actions for a macro, on System Undo while there's something to undo; the gear or the ✕ at the end.
-             40dp buttons with 10dp above and below. -->
+        <!-- The app's icon, 28dp in the middle of a button's 40dp and 8dp from the trail: the app's name in green
+             and its ›, then the page's name, the tab's or Settings'; on a phone a tab's page has the app's name
+             alone, and Settings its own alone where both don't fit (Trail). On Settings a tap on the app's name or
+             icon goes back. Then on Actions the button to pick actions for a macro, on System and
+             Properties Undo while there's something to undo there; the gear or the ✕ at the end. 40dp buttons with
+             10dp above and below. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -87,12 +96,14 @@
             android:paddingVertical="10dp">
 
             <FrameLayout
+                android:id="@+id/mark"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:layout_marginEnd="8dp"
                 android:importantForAccessibility="no">
 
                 <View
+                    android:id="@+id/mark_icon"
                     android:layout_width="28dp"
                     android:layout_height="28dp"
                     android:layout_gravity="center"
@@ -101,16 +112,15 @@
                     tools:ignore="PxUsage" />
             </FrameLayout>
 
-            <LinearLayout
+            <nl.stouthart.tweakerz.Trail
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="horizontal">
+                android:layout_weight="1">
 
-                <!-- On Settings: the app's name in green, a tap on it goes back. -->
                 <TextView
                     android:id="@+id/above"
                     style="@style/Heading"
+                    android:maxLines="1"
                     android:text="@string/app_name"
                     android:textColor="@color/success"
                     android:visibility="gone" />
@@ -119,7 +129,6 @@
                     android:id="@+id/sep"
                     style="@style/Heading"
                     android:importantForAccessibility="no"
-                    android:paddingHorizontal="6dp"
                     android:text="@string/trail_sep"
                     android:visibility="gone" />
 
@@ -128,21 +137,8 @@
                     style="@style/Heading"
                     android:accessibilityHeading="true"
                     android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="@string/app_name"
-                    android:textColor="@color/success" />
-
-                <TextView
-                    android:id="@+id/device"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="0dp"
-                    android:textColor="@color/text2"
-                    android:textSize="15sp" />
-            </LinearLayout>
+                    android:maxLines="1" />
+            </nl.stouthart.tweakerz.Trail>
 
             <ImageView
                 android:id="@+id/pick"
@@ -175,26 +171,41 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- The tabs take the 10dp under the row of buttons, as they have their own room above their names. -->
-        <nl.stouthart.tweakerz.Tabs
-            android:id="@+id/tabs"
-            android:layout_width="wrap_content"
+        <!-- The tabs; where the screen has no room for the four names, as with a large font, the row scrolls
+             sideways, to the edges of the screen. It takes the 10dp under the row of buttons, as the tabs have their
+             own room above their names. -->
+        <HorizontalScrollView
+            android:id="@+id/tabs_row"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginTop="-10dp">
+            android:layout_marginTop="-10dp"
+            android:clipToPadding="false"
+            android:overScrollMode="ifContentScrolls"
+            android:paddingHorizontal="16dp"
+            android:scrollbars="none">
 
-            <TextView
-                style="@style/Tab"
-                android:text="@string/actions" />
+            <nl.stouthart.tweakerz.Tabs
+                android:id="@+id/tabs"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content">
 
-            <TextView
-                style="@style/Tab"
-                android:text="@string/commands" />
+                <TextView
+                    style="@style/Tab"
+                    android:text="@string/actions" />
 
-            <TextView
-                style="@style/Tab"
-                android:text="@string/system_tab" />
-        </nl.stouthart.tweakerz.Tabs>
+                <TextView
+                    style="@style/Tab"
+                    android:text="@string/commands" />
+
+                <TextView
+                    style="@style/Tab"
+                    android:text="@string/system_tab" />
+
+                <TextView
+                    style="@style/Tab"
+                    android:text="@string/properties_tab" />
+            </nl.stouthart.tweakerz.Tabs>
+        </HorizontalScrollView>
 
         <View
             android:layout_width="match_parent"

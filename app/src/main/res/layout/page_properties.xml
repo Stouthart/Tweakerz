@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Properties: every system property, a list of rows that scrolls on under the head; over it, the search
+     (list_head.xml). -->
+<nl.stouthart.tweakerz.Capped xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page_properties"
+    android:accessibilityPaneTitle="@string/properties_tab"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:maxWidth="752dp"
+    android:paddingHorizontal="16dp"
+    android:visibility="gone">
+
+    <ListView
+        android:id="@+id/properties_list"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:descendantFocusability="afterDescendants"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="1dp"
+        android:listSelector="@android:color/transparent"
+        android:paddingBottom="16dp" />
+</nl.stouthart.tweakerz.Capped>

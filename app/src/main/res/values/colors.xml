@@ -1,7 +1,7 @@
 <resources>
     <!-- The Studio palette (light), after VS Code's Light 2026; values-night has the dark one. White and gray
-         surfaces, neutral text, one blue accent: fills (buttons, pills, gauges) take accent, text accent_text; a chosen
-         choice a wash of it (chosen), with an accent edge and text. Every text color is at least 4.5:1 on what it sits
+         surfaces, neutral text, one blue accent: fills (buttons, pills) take accent, text accent_text; a chosen choice a
+         wash of it (chosen), with an accent edge and text. Gauges fill in success, warning when nearly full. Every text color is at least 4.5:1 on what it sits
          on; fills and icons at least 3:1. -->
     <color name="bg">#FFFFFFFF</color>
     <color name="glass">#B8FFFFFF</color> <!-- bg at 72%: the wash over the frosted head. -->

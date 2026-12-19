@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Over the settings: the search, by name or value, with its ✕, the namespace to look in, and how many show of how
-     many, or what went wrong reading them; then Find changes, and what it and the head's Undo did. -->
+<!-- Over System's settings or Properties' properties: the search, by name or value, with its ✕; on System the
+     namespace to look in; how many show of how many, or what went wrong reading them; then what the head's Undo did,
+     or a change whose popup was closed before it failed. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -55,18 +56,12 @@
         </nl.stouthart.tweakerz.Choices>
 
         <TextView
-            android:id="@+id/system_note"
+            android:id="@+id/count_note"
             style="@style/Note"
             android:layout_marginTop="16dp" />
 
         <TextView
-            android:id="@+id/find_changes"
-            style="@style/Button"
-            android:layout_marginTop="20dp"
-            android:text="@string/find_changes" />
-
-        <TextView
-            android:id="@+id/tool_note"
+            android:id="@+id/result_note"
             style="@style/Note"
             android:layout_marginTop="10dp"
             android:visibility="gone" />

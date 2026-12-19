@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Actions: memory and storage as two gauges on a card, and under it the actions, a card for each fragment that
-     folds. -->
+<!-- Actions: this device on a card, its memory and storage as two gauges, and under it the actions, a card for each
+     fragment that folds; or why there are none. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/page_actions"
     android:accessibilityPaneTitle="@string/actions"
@@ -20,13 +20,47 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- Each gauge: its name, what is free of how much at the end of that line, and the bar 10dp under it,
+            <!-- The device's name in blue, how long it has been up at the end of that line, and under it in gray its
+                 model, chip and address on Wi-Fi, and its Android: the version, its name and the security update. Then
+                 each gauge: its name, what is free of how much at the end of that line, and the bar 10dp under it,
                  filled as far as is in use. -->
             <LinearLayout style="@style/Card">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/device_name"
+                        style="@style/Title"
+                        android:textColor="@color/accent_text"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1" />
+
+                    <TextView
+                        android:id="@+id/device_up"
+                        style="@style/Note"
+                        android:layout_width="wrap_content"
+                        android:layout_marginStart="16dp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/device_system"
+                    style="@style/Note"
+                    android:layout_marginTop="2dp" />
+
+                <TextView
+                    android:id="@+id/device_android"
+                    style="@style/Note"
+                    android:layout_marginTop="2dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
                     android:orientation="horizontal">
 
                     <TextView
@@ -83,12 +117,28 @@
                 android:layout_marginTop="16dp"
                 android:orientation="vertical" />
 
-            <TextView
-                android:id="@+id/fragments_note"
-                style="@style/Note"
-                android:layout_marginTop="24dp"
-                android:paddingHorizontal="16dp"
-                android:visibility="gone" />
+            <!-- In place of the actions while there are none to show: why, and another folder to choose, as Settings'
+                 Choose folder does. -->
+            <LinearLayout
+                android:id="@+id/fragments_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="36dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/fragments_note"
+                    style="@style/Note"
+                    android:gravity="center" />
+
+                <TextView
+                    android:id="@+id/fragments_choose"
+                    style="@style/Button"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/choose_folder" />
+            </LinearLayout>
         </LinearLayout>
     </nl.stouthart.tweakerz.Capped>
 </ScrollView>

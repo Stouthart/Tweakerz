@@ -57,7 +57,7 @@ class FragmentsTest {
     @Test
     fun titleFromTheFileName() {
         assertEquals("Actions", title("Actions.txt"))
-        assertEquals("Audiolyse", title("2_Audiolyse.txt"))
+        assertEquals("Legion", title("2_Legion.txt"))
         assertEquals("2024 notes", title("2024 notes.txt"))
     }
 
@@ -142,12 +142,13 @@ class FragmentsTest {
     @Test
     fun theStarterChecksAndAppsParse() {
         val checks = fragment("Checks.txt", java.io.File("src/main/res/raw/checks.txt").readText()).actions
-        assertEquals(listOf("Device health", "Memory hogs", "Temperatures", "Battery", "Wi-Fi check", "App info"),
+        assertEquals(listOf("Device health", "Crashes", "Memory hogs", "Temperatures", "Battery", "Wi-Fi check",
+            "BT Audio"),
             checks.map { it.name })
-        assertEquals(listOf("App info"), checks.filter { it.app }.map { it.name })
-        assertTrue(checks.none { it.confirm || it.measure != null })
+        assertTrue(checks.none { it.app || it.confirm || it.measure != null })
         val apps = fragment("Apps.txt", java.io.File("src/main/res/raw/apps.txt").readText()).actions
-        assertEquals(7, apps.size)
+        assertEquals(listOf("App info", "App log", "Stop app", "Clear app cache", "Compile app", "No background",
+            "Allow background", "Disable app", "Enable app"), apps.map { it.name })
         assertTrue(apps.all { it.app })
     }
 

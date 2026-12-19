@@ -50,14 +50,14 @@
     <!-- While picking actions for a macro: a ring, or the action's place in it. -->
     <TextView
         android:id="@+id/order"
-        android:layout_width="26dp"
-        android:layout_height="26dp"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
         android:layout_marginStart="12dp"
         android:background="@drawable/pick_off"
         android:gravity="center"
         android:importantForAccessibility="no"
         android:textColor="@color/on_accent"
         android:textFontWeight="500"
-        android:textSize="13sp"
+        android:textSize="12sp"
         android:visibility="gone" />
 </LinearLayout>

@@ -17,6 +17,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
+import android.os.SystemClock
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.Settings
@@ -48,7 +49,8 @@ private const val KEY_SETTINGS = "settings"
 private const val CHOOSE = 2 // The folder picker's request; 1 is local network access's
 private const val KEY_OPEN = "open" // The fragment whose card is open, by title; "" for none
 private const val SYSTEM = 2 // The System tab's place
-private const val BRAND_DP = 597 // From this width, a tablet upright, Settings' head starts with the app's name
+private const val PROPERTIES = 3 // And Properties'
+private const val BRAND_DP = 597 // From this width, a tablet upright, a tab's head names its page after the app
 private const val POPUP_DP = 482 // A popup is this wide at most
 private const val POPUP_SIDES_DP = 64 // And leaves this much of a narrower screen beside it
 private const val APPS_DP = 420 // The list of apps to choose from is this tall at most, or 45% of the screen
@@ -69,10 +71,10 @@ private enum class Popup(
 }
 
 /**
- * The app's one screen: the head, with the gear for Settings; the tabs, Actions, Commands and System; and Settings in
- * their place when open. Actions has the gauges and the fragments' actions and macros, a card for each that folds, a
- * long press to edit one, and the button to pick actions for a new macro; Commands a command of your own; System
- * every system setting, its backups and Find changes.
+ * The app's one screen: the head, with the gear for Settings; the tabs, Actions, Commands, System and Properties; and
+ * Settings in their place when open. Actions has this device with its gauges and the fragments' actions and macros, a
+ * card for each that folds, a long press to edit one, and the button to pick actions for a new macro; Commands a
+ * command of your own; System every system setting, and Properties every system property, each with Undo in the head.
  */
 class MainActivity : Activity() {
     private lateinit var tabs: Tabs
@@ -103,15 +105,9 @@ class MainActivity : Activity() {
     /** The names more than one of those actions has: a macro can't tell which one to run. */
     private var twice = emptySet<String>()
 
-    /** Every system setting, as last read; null before the System tab's first read. */
-    private var settingsAll: List<Setting>? = null
-    private var reading = false
-    private lateinit var settingsShown: SettingsAdapter
-    private lateinit var search: EditText
-    private lateinit var namespace: Choices
-    private lateinit var systemNote: TextView
-    private lateinit var toolNote: TextView
-    private lateinit var findTool: TextView
+    /** System's list of settings and Properties' of properties. */
+    private lateinit var system: Listing
+    private lateinit var properties: Listing
 
     /** Reads the fragments, one read at a time, in order. */
     private val reader = Executors.newSingleThreadExecutor()
@@ -125,14 +121,11 @@ class MainActivity : Activity() {
     /** The storage's size as sold, as Settings gives it: read once, off the main thread. 0 until then. */
     private var storageTotal = 0L
 
+    /** Android's name, as "Cinnamon Bun": read once with the storage's size; "" until then, or where it can't be. */
+    private var codename = ""
+
     /** The row whose action runs, if one does: one at a time. */
     private var running: Row? = null
-
-    /** Whether the app was left while Find changes waited: coming back then compares. */
-    private var away = false
-
-    /** What Find changes found, in the list in the settings' place; null while the list shows the settings. */
-    private var found: List<Change>? = null
 
     /** The gauges, read anew while they're in sight. */
     private val tick = object : Runnable {
@@ -147,7 +140,8 @@ class MainActivity : Activity() {
         uprightOnPhone()
         setContentView(R.layout.activity_main)
         tabs = find(R.id.tabs)
-        pages = arrayOf(find(R.id.page_actions), find(R.id.page_commands), find(R.id.page_system))
+        pages = arrayOf(find(R.id.page_actions), find(R.id.page_commands), find(R.id.page_system),
+            find(R.id.page_properties))
         settingsPage = find(R.id.page_settings)
         val head = find<Glass>(R.id.head)
         head.behind = find(R.id.behind)
@@ -155,59 +149,61 @@ class MainActivity : Activity() {
         head.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if (bottom - top != oldBottom - oldTop) head.post { under(bottom - top) }
         }
+        val bar = find<Glass>(R.id.pick_bar)
+        bar.behind = head.behind
+        // Actions ends over the bar while it shows, as tall as it is, and scrolls on under it.
+        bar.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) bar.post { foot() }
+        }
         memoryText = find(R.id.memory_text)
         memoryGauge = find(R.id.memory_gauge)
         storageText = find(R.id.storage_text)
         storageGauge = find(R.id.storage_gauge)
-        system()
-        if (before != null) { // Still waiting, as the screen was made anew: back in sight, it compares
-            findTool.setText(R.string.compare)
-            away = true
-        }
+        system = Listing(R.id.system_list, properties = false, settingUndos)
+        properties = Listing(R.id.properties_list, properties = true, propertyUndos)
+        find<View>(R.id.undo).setOnClickListener { listing(tabs.chosen)?.undo() }
         for (i in 0 until tabs.childCount) tabs.getChildAt(i).setOnClickListener {
-            if (i == SYSTEM && tabs.chosen == SYSTEM) readSettings() // Tapped again: anew
+            if (i == tabs.chosen) listing(i)?.read() // Tapped again: anew
             show(i)
         }
         show(savedInstanceState?.getInt(KEY_TAB) ?: 0)
-        find<TextView>(R.id.device).text = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)
-            ?: Build.MODEL
+        find<View>(R.id.mark_icon).rounded(7)
         find<View>(R.id.gear).setOnClickListener { settings(true) }
         find<View>(R.id.pick).setOnClickListener { pick(!picking) }
         find<View>(R.id.save_macro).setOnClickListener { saveMacro() }
         find<View>(R.id.close).setOnClickListener { settings(false) }
-        find<View>(R.id.above).apply {
-            setOnClickListener { settings(false) }
-            contentDescription = getString(R.string.back_to, getString(R.string.app_name))
-        }
+        for (id in listOf(R.id.above, R.id.mark)) find<View>(id).setOnClickListener { settings(false) }
+        find<View>(R.id.mark).contentDescription = getString(R.string.back_to, getString(R.string.app_name))
+        trail()
         commands()
         settingsCards()
         if (savedInstanceState?.getBoolean(KEY_SETTINGS) == true) settings(true)
         thread {
+            val name = codename(getprop("ro.build.version.known_codenames"))
             val total = try {
                 getSystemService(StorageStatsManager::class.java).getTotalBytes(StorageManager.UUID_DEFAULT)
             } catch (e: IOException) {
-                return@thread
+                0L
             }
             runOnUiThread {
+                codename = name
                 storageTotal = total
-                gauges()
+                device()
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
+        device() // Renamed, or on another Wi-Fi, meanwhile maybe
         handler.post(tick)
         load() // Edited elsewhere meanwhile, maybe
         if (settingsOpen) shellState()
-        if (away && before != null) compare()
-        away = false
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(tick)
-        if (before != null) away = true
     }
 
     override fun onDestroy() {
@@ -254,7 +250,7 @@ class MainActivity : Activity() {
 
     /** Room at the top of what scrolls on each page for the head, [height] tall, over it. */
     private fun under(height: Int) {
-        val scrolling = listOf(pages[0], pages[1], find(R.id.system_list), settingsPage)
+        val scrolling = listOf(pages[0], pages[1], find(R.id.system_list), find(R.id.properties_list), settingsPage)
         for (v in scrolling) v.setPadding(v.paddingLeft, height, v.paddingRight, v.paddingBottom)
     }
 
@@ -278,20 +274,25 @@ class MainActivity : Activity() {
         tabs.choose(tab)
         for ((i, page) in pages.withIndex()) page.shown = i == tab
         if (tab != 0) pick(false) else gauges() // Not read while out of sight: now in sight
+        trail()
         icons()
-        if (tab == SYSTEM && settingsAll == null && before == null) readSettings() // Else the compare reads them
+        listing(tab)?.let { if (it.all == null) it.read() }
     }
 
     /**
-     * The head's buttons: pick, on Actions, or Undo, on System while there's something to undo, and the gear, 8dp
-     * apart, the first 16dp from the name; ✕ on Settings in their place.
+     * The head's buttons: pick, on Actions, or Undo, on System and Properties while there's something to undo there,
+     * off and dimmed while its list is read or written; and the gear, 8dp apart, the first 16dp from the name; ✕ on
+     * Settings in their place.
      */
     private fun icons() {
         val pick = find<View>(R.id.pick)
         val undo = find<View>(R.id.undo)
         val gear = find<View>(R.id.gear)
+        val listing = listing(tabs.chosen)
         pick.shown = !settingsOpen && tabs.chosen == 0
-        undo.shown = !settingsOpen && tabs.chosen == SYSTEM && undos.isNotEmpty()
+        undo.shown = !settingsOpen && listing != null && listing.undos.isNotEmpty()
+        undo.isEnabled = listing?.busy != true
+        undo.alpha = if (undo.isEnabled) 1f else 0.5f
         gear.shown = !settingsOpen
         find<View>(R.id.close).shown = settingsOpen
         val margin = ((if (pick.shown || undo.shown) 8 else 16) * resources.displayMetrics.density).toInt()
@@ -302,23 +303,15 @@ class MainActivity : Activity() {
         }
     }
 
-    /**
-     * Settings in the tabs' and pages' place, or back; the head says which: "Settings", after the app's name in green
-     * where the screen has room for both; the app's name alone, green, without it. Back closes it.
-     */
+    /** Settings in the tabs' and pages' place, or back; the head says which ([trail]). Back closes it. */
     private fun settings(open: Boolean) {
         if (open == settingsOpen) return
         settingsOpen = open
         letGo()
         settingsPage.shown = open
-        tabs.shown = !open
+        find<View>(R.id.tabs_row).shown = !open
         for ((i, page) in pages.withIndex()) page.shown = !open && i == tabs.chosen
-        brand()
-        find<TextView>(R.id.heading).apply {
-            setText(if (open) R.string.settings else R.string.app_name)
-            setTextColor(getColor(if (open) R.color.text else R.color.success))
-        }
-        find<View>(R.id.device).shown = !open
+        trail()
         icons()
         if (open) pick(false)
         if (open) {
@@ -330,29 +323,78 @@ class MainActivity : Activity() {
         }
     }
 
-    /** On Settings, the app's name before it, where the screen has room for both. */
-    private fun brand() {
-        val brand = settingsOpen && resources.configuration.screenWidthDp >= BRAND_DP
-        find<View>(R.id.above).shown = brand
-        find<View>(R.id.sep).shown = brand
+    /**
+     * The head's trail: on a tab's page from [BRAND_DP] on, the tab's name after the app's name in green and its ›;
+     * narrower, the app's name alone, in green, as the tabs name the page. On Settings its name, after the app's name
+     * and its › where they fit whole (Trail), and a tap on the app's name or its icon goes back.
+     */
+    private fun trail() {
+        val alone = !settingsOpen && resources.configuration.screenWidthDp < BRAND_DP
+        find<TextView>(R.id.heading).apply {
+            text = when {
+                settingsOpen -> getString(R.string.settings)
+                alone -> getString(R.string.app_name)
+                else -> (tabs.getChildAt(tabs.chosen) as TextView).text
+            }
+            setTextColor(getColor(if (alone) R.color.success else R.color.text))
+        }
+        find<View>(R.id.sep).shown = !alone
+        find<View>(R.id.above).apply {
+            shown = !alone
+            isClickable = settingsOpen
+            contentDescription = if (settingsOpen) getString(R.string.back_to, getString(R.string.app_name)) else null
+        }
+        find<View>(R.id.mark).apply {
+            if (settingsOpen) setBackgroundResource(R.drawable.flat) else background = null
+            isClickable = settingsOpen
+            importantForAccessibility =
+                if (settingsOpen) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
     }
 
     /**
      * Turned, or resized beside another app: the screen stays as it is, a run, an open card and the settings read
-     * kept, rather than made anew. Only the head changes with the width.
+     * kept, rather than made anew. Only the head and Android's line change with the width.
      */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        brand()
+        trail()
+        androidLine()
     }
 
     /**
-     * Memory and storage: what is free of how much, and the gauges filled as far as is in use; read only while they're
-     * in sight. Storage's free space is what the data partition has left, caches not counted as free: clearing them
-     * shows.
+     * This device on Actions' first card: its name, its model where the name isn't that, its chip and address on Wi-Fi;
+     * Android's version, name and security update. How long it has been up comes with the gauges.
+     */
+    private fun device() {
+        val name = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
+        find<TextView>(R.id.device_name).text = name
+        find<TextView>(R.id.device_system).text =
+            listOf(Build.MODEL.takeIf { it != name }, Build.SOC_MODEL.takeIf { it != Build.UNKNOWN }, wifiAddress())
+                .filterNot { it.isNullOrEmpty() }.joinToString(" · ")
+        androidLine()
+        gauges()
+    }
+
+    /**
+     * Android's version, its name and the security update: the date written out from [BRAND_DP] on, where a tab's
+     * head names its page too, short below that, as on a phone, so the line is less likely to wrap on the card.
+     */
+    private fun androidLine() {
+        val long = resources.configuration.screenWidthDp >= BRAND_DP
+        find<TextView>(R.id.device_android).text = listOf(getString(R.string.android_version, Build.VERSION.RELEASE),
+            codename, patchDate(Build.VERSION.SECURITY_PATCH, resources.configuration.locales[0], long))
+            .filter { it.isNotEmpty() }.joinToString(" · ")
+    }
+
+    /**
+     * How long the device has been up; memory and storage: what is free of how much, and the gauges filled as far as is
+     * in use. Read only while they're in sight. Storage's free space is what the data partition has left, caches not
+     * counted as free: clearing them shows.
      */
     private fun gauges() {
         if (!pages[0].shown) return
+        find<TextView>(R.id.device_up).text = getString(R.string.up, uptime(SystemClock.elapsedRealtime() / 1000))
         val memory = ActivityManager.MemoryInfo()
         getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
         memoryText.text = getString(R.string.free_of, gigabytes(memory.availMem), gigabytes(memory.totalMem))
@@ -517,11 +559,9 @@ class MainActivity : Activity() {
         picked.retainAll(byName.keys) // Gone from the files meanwhile
         marks()
         val note = find<TextView>(R.id.fragments_note)
-        when {
-            error != null -> note(note, getString(R.string.folder_error, error), R.color.warning)
-            fragments.isEmpty() -> note(note, getString(R.string.no_actions), R.color.text2)
-            else -> note.shown = false
-        }
+        find<View>(R.id.fragments_empty).shown = error != null || fragments.isEmpty()
+        if (error != null) note(note, getString(R.string.folder_error, error), R.color.warning)
+        else if (fragments.isEmpty()) note(note, getString(R.string.no_actions), R.color.text2)
     }
 
     /**
@@ -663,10 +703,19 @@ class MainActivity : Activity() {
             isSelected = picking // TalkBack says so
         }
         find<View>(R.id.pick_bar).shown = picking
+        foot()
         find<View>(R.id.save_macro).apply {
             isEnabled = picked.isNotEmpty()
             alpha = if (isEnabled) 1f else 0.5f
         }
+    }
+
+    /** Room at the foot of Actions for the bar while picking, which it scrolls on under; none without it. */
+    private fun foot() {
+        val bar = find<View>(R.id.pick_bar)
+        val page = pages[0]
+        val height = if (bar.shown) bar.height else 0
+        if (page.paddingBottom != height) page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, height)
     }
 
     /** The picked actions as a new macro, in Macros.txt: a name, what it does and what it measures first. */
@@ -967,342 +1016,244 @@ class MainActivity : Activity() {
         }
     }
 
-    /**
-     * System: the search and the namespaces over every system setting, read by the shell the first time the tab
-     * shows, and anew on a tap on it there; a tap on a setting, or on Add for a new one, opens its popup. Under the
-     * search, Find changes; Undo in the head.
-     */
-    private fun system() {
-        val list = find<ListView>(R.id.system_list)
-        val head = layoutInflater.inflate(R.layout.system_head, list, false)
-        list.addHeaderView(head, null, false)
-        list.itemsCanFocus = true // The search keeps the keyboard as the list changes under it
-        settingsShown = SettingsAdapter()
-        list.adapter = settingsShown
-        list.setOnItemClickListener { _, _, position, _ -> settingsShown.tapped(position - list.headerViewsCount) }
-        search = head.findViewById(R.id.search)
-        namespace = head.findViewById(R.id.namespace)
-        systemNote = head.findViewById(R.id.system_note)
-        toolNote = head.findViewById(R.id.tool_note)
-        findTool = head.findViewById(R.id.find_changes)
-        findTool.setOnClickListener { findChanges() }
-        find<View>(R.id.undo).setOnClickListener { undo() }
-        tools()
-        namespace.choose(0)
-        for (i in 0 until namespace.childCount) namespace.getChildAt(i).setOnClickListener {
-            if (i == namespace.chosen) return@setOnClickListener
-            namespace.choose(i, slide = true)
-            filter()
-        }
-        search.changed { filter() }
-        search.setOnEditorActionListener { v, id, _ -> searched(v, id) }
-        search.clearedBy(head.findViewById(R.id.search_clear))
+    /** System's list or Properties', on those tabs. */
+    private fun listing(tab: Int) = when (tab) {
+        SYSTEM -> system
+        PROPERTIES -> properties
+        else -> null
     }
 
-    /** Every setting, by the shell, off the main thread; then those the search and namespace pick. */
-    private fun readSettings() {
-        if (reading) return
-        if (AdbKey.paired(this) == null) return note(systemNote, getString(R.string.pair_first), R.color.warning)
-        reading = true
-        tools() // They'd wait for the read
-        note(systemNote, getString(R.string.reading), R.color.text2)
-        thread {
-            val (read, error) = try {
-                SystemSettings.read(this) to null
-            } catch (e: Exception) {
-                null to (e.message ?: e.toString())
-            }
-            runOnUiThread {
-                reading = false
-                if (isDestroyed) return@runOnUiThread
-                tools()
-                if (read == null) return@runOnUiThread note(systemNote, error.orEmpty(), R.color.warning)
-                settingsAll = read
+    /**
+     * A list tab: System, every setting, global, secure and system, or Properties, every system property. Read by the
+     * shell the first time the tab shows, and anew on a tap on it there. Over it (list_head.xml) the search, on System
+     * the namespaces, how many show, and what Undo did; a tap on a row, or on Add for a new name, opens its popup. The
+     * head's Undo puts back the latest change made in it, a step a tap: [undos], the latest last.
+     */
+    private inner class Listing(listId: Int, private val properties: Boolean, val undos: ArrayList<Change>) {
+        val list = find<ListView>(listId)
+        private val head = layoutInflater.inflate(R.layout.list_head, list, false)
+        private val search = head.findViewById<EditText>(R.id.search)
+        private val namespace = head.findViewById<Choices>(R.id.namespace)
+        private val countNote = head.findViewById<TextView>(R.id.count_note)
+        private val resultNote = head.findViewById<TextView>(R.id.result_note)
+        private val rows = Rows()
+
+        /** Every setting or property, as last read; null before the first read. */
+        var all: List<Setting>? = null
+            private set
+
+        /** Whether the shell reads or writes for it: one at a time. */
+        var busy = false
+            private set
+
+        init {
+            list.addHeaderView(head, null, false)
+            list.itemsCanFocus = true // The search keeps the keyboard as the list changes under it
+            list.adapter = rows
+            list.setOnItemClickListener { _, _, position, _ -> rows.tapped(position - list.headerViewsCount) }
+            namespace.shown = !properties
+            namespace.choose(0)
+            for (i in 0 until namespace.childCount) namespace.getChildAt(i).setOnClickListener {
+                if (i == namespace.chosen) return@setOnClickListener
+                namespace.choose(i, slide = true)
                 filter()
             }
-        }
-    }
-
-    /**
-     * The settings the search and namespace pick, Add for a name no setting there has, and how many show; or what Find
-     * changes found that they pick.
-     */
-    private fun filter() {
-        val ns = if (namespace.chosen <= 0) null else NAMESPACES[namespace.chosen - 1]
-        val query = search.text.toString()
-        found?.let { changes ->
-            val picked = matchingChanges(changes, query, ns)
-            settingsShown.show(picked)
-            val n = picked.size
-            return note(systemNote, when {
-                changes.isEmpty() -> getString(R.string.nothing_changed)
-                n == changes.size -> resources.getQuantityString(R.plurals.changes_count, n, n)
-                else -> resources.getQuantityString(R.plurals.changes_count_of, changes.size, n, changes.size)
-            }, R.color.text2)
-        }
-        val all = settingsAll ?: return
-        settingsShown.show(matching(all, query, ns), newKey(all, query, ns))
-        val n = settingsShown.items.size
-        note(systemNote, if (n == all.size) resources.getQuantityString(R.plurals.count, n, n)
-        else resources.getQuantityString(R.plurals.count_of, all.size, n, all.size), R.color.text2)
-    }
-
-    /** The settings shown, a row each, as one card; last, Add, for a new one. Or what Find changes found. */
-    private inner class SettingsAdapter : BaseAdapter() {
-        var items = emptyList<Setting>()
-            private set
-        private var add: String? = null
-        private var changes: List<Change>? = null
-
-        fun show(items: List<Setting>, add: String?) {
-            this.items = items
-            this.add = add
-            changes = null
-            notifyDataSetChanged()
+            search.changed { filter() }
+            search.setOnEditorActionListener { v, id, _ -> searched(v, id) }
+            search.clearedBy(head.findViewById(R.id.search_clear))
         }
 
-        fun show(changes: List<Change>) {
-            items = emptyList()
-            add = null
-            this.changes = changes
-            notifyDataSetChanged()
+        /** The namespace looked in, null for all; [PROPERTY] on Properties. */
+        private val ns get() = if (properties) PROPERTY else NAMESPACES.getOrNull(namespace.chosen - 1)
+
+        private fun busy(on: Boolean) {
+            busy = on
+            icons() // Undo waits meanwhile
         }
 
-        override fun getCount() = changes?.size ?: (items.size + if (add != null) 1 else 0)
-        override fun getItem(position: Int): Any = changes?.get(position) ?: items.getOrNull(position) ?: add.orEmpty()
-        override fun getItemId(position: Int) = position.toLong()
-
-        /** A change to a property or a flag can't be set here: its row takes no tap. */
-        override fun isEnabled(position: Int) = changes?.get(position)?.ns?.let { it in NAMESPACES } ?: true
-        override fun areAllItemsEnabled() = false
-
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val view = convertView ?: layoutInflater.inflate(R.layout.setting_row, parent, false)
-            view.setBackgroundResource(when {
-                count == 1 -> R.drawable.list_one
-                position == 0 -> R.drawable.list_first
-                position == count - 1 -> R.drawable.list_last
-                else -> R.drawable.list_mid
-            })
-            changes?.get(position)?.let {
-                view.findViewById<TextView>(R.id.key).text = it.key
-                view.findViewById<TextView>(R.id.value).text =
-                    getString(R.string.now_then, it.ns, shortly(it.then), shortly(it.now)) // As was → now
-                return view
-            }
-            val setting = items.getOrNull(position)
-            view.findViewById<TextView>(R.id.key).text = setting?.key ?: getString(R.string.add_setting, add)
-            view.findViewById<TextView>(R.id.value).text = if (setting == null) getString(R.string.new_setting)
-            else "${setting.ns} · ${setting.value.ifEmpty { getString(R.string.nothing) }}"
-            return view
-        }
-
-        fun tapped(position: Int) {
-            changes?.getOrNull(position)?.let { change ->
-                settingsAll?.firstOrNull { it.ns == change.ns && it.key == change.key }?.let { change(it, it.key) }
-                return
-            }
-            val setting = items.getOrNull(position)
-            if (setting != null) change(setting, setting.key) else add?.let { change(null, it) }
-        }
-    }
-
-    /**
-     * The popup for setting [key]: [old] as it stands, its namespace and value, or, for a new one, the namespace to
-     * put it in; its value to change. Saved, the list shows it at once, without a read.
-     */
-    private fun change(old: Setting?, key: String) {
-        if (reading) return // Busy: [old] may be about to change, and Save would keep the wrong one for Undo
-        val view = layoutInflater.inflate(R.layout.setting, FrameLayout(this), false)
-        val was = view.findViewById<TextView>(R.id.set_was)
-        val where = view.findViewById<Choices>(R.id.set_ns)
-        val value = view.findViewById<EditText>(R.id.set_value)
-        val note = view.findViewById<TextView>(R.id.set_note)
-        val save = view.findViewById<TextView>(R.id.set_save)
-        view.findViewById<TextView>(R.id.popup_name).apply {
-            text = key
-            setTextIsSelectable(true)
-        }
-        if (old != null) {
-            was.text = getString(R.string.ns_was, old.ns, old.value.ifEmpty { getString(R.string.nothing) })
-            value.setText(old.value)
-            value.setSelection(value.text.length)
-        } else {
-            was.setText(R.string.new_setting)
-            where.shown = true
-            where.choose(maxOf(0, namespace.chosen - 1)) // The namespace looked in, or Global
-            for (i in 0 until where.childCount) where.getChildAt(i).setOnClickListener {
-                if (i != where.chosen) where.choose(i, slide = true)
-            }
-        }
-        val dialog = popup(view)
-        fun save() {
-            if (reading) return note(note, getString(R.string.working), R.color.text2) // One write at a time
-            val ns = old?.ns ?: NAMESPACES[where.chosen]
-            val text = value.text.toString()
-            reading = true
-            tools()
-            save.isEnabled = false
-            save.alpha = 0.5f
+        /** Every setting or property, by the shell, off the main thread; then those the search and namespace pick. */
+        fun read() {
+            if (busy) return
+            val context = this@MainActivity
+            if (AdbKey.paired(context) == null) return note(countNote, getString(R.string.pair_first), R.color.warning)
+            busy(true)
+            note(countNote, getString(if (properties) R.string.reading_properties else R.string.reading), R.color.text2)
             thread {
-                val error = try {
-                    SystemSettings.put(this, ns, key, text)
-                    null
+                val (read, error) = try {
+                    (if (properties) SystemSettings.properties(context) else SystemSettings.read(context)) to null
                 } catch (e: Exception) {
-                    e.message ?: e.toString()
+                    null to (e.message ?: e.toString())
                 }
                 runOnUiThread {
-                    reading = false
+                    busy(false)
                     if (isDestroyed) return@runOnUiThread
-                    save.isEnabled = true
-                    save.alpha = 1f
-                    if (error == null && old?.value != text) {
-                        undos += listOf(Change(ns, key, text, old?.let { valueOf(it.value) }))
-                    }
-                    tools()
-                    if (error != null) { // Under Find changes when the popup was closed meanwhile
-                        return@runOnUiThread note(if (dialog.isShowing) note else toolNote, error, R.color.warning)
-                    }
-                    applied(ns, key, text)
+                    if (read == null) return@runOnUiThread note(countNote, error.orEmpty(), R.color.warning)
+                    all = read
                     filter()
-                    dialog.dismiss()
                 }
             }
         }
-        save.setOnClickListener { save() }
-        value.setOnEditorActionListener { _, id, _ -> (id == EditorInfo.IME_ACTION_DONE).also { if (it) save() } }
-        view.findViewById<View>(R.id.set_cancel).setOnClickListener { dialog.dismiss() }
-        value.requestFocus()
-        open(dialog, typing = true)
-    }
 
-    /**
-     * Find changes, and the head's Undo, shown while there's something to undo: off and dimmed while the settings are
-     * read or put.
-     */
-    private fun tools() {
-        for (tool in listOf(findTool, find<View>(R.id.undo))) {
-            tool.isEnabled = !reading
-            tool.alpha = if (reading) 0.5f else 1f
+        /** Those the search and namespace pick, Add for a name none there has, and how many show. */
+        private fun filter() {
+            val all = all ?: return
+            val query = search.text.toString()
+            rows.show(matching(all, query, ns), newKey(all, query, ns))
+            val n = rows.items.size
+            val (count, countOf) = if (properties) R.plurals.properties_count to R.plurals.properties_count_of
+            else R.plurals.count to R.plurals.count_of
+            note(countNote, if (n == all.size) resources.getQuantityString(count, n, n)
+            else resources.getQuantityString(countOf, all.size, n, all.size), R.color.text2)
         }
-        icons()
-    }
 
-    /** [value] in a row's gray line: on one line, cut short when long; – for none, "" for an empty one. */
-    private fun shortly(value: String?): String {
-        if (value == null) return getString(R.string.nothing)
-        if (value.isEmpty()) return "\"\""
-        val line = value.replace(Regex("""\s+"""), " ").trim()
-        return if (line.length > 40) line.take(39) + "…" else line
-    }
-
-    /**
-     * [value] for [key] in [ns] as it now is, or none for null: in the list without a read, and in what Find changes
-     * found, which a change set back as it was leaves.
-     */
-    private fun applied(ns: String, key: String, value: String?) {
-        settingsAll = settingsAll?.let { all ->
-            val rest = all.filterNot { it.ns == ns && it.key == key }
-            (if (value == null) rest else rest + Setting(ns, key, value)).sortedWith(BY_NAME)
-        }
-        found = found?.mapNotNull {
-            if (it.ns != ns || it.key != key) it else it.copy(now = value).takeIf { c -> c.now != c.then }
-        }
-    }
-
-    /**
-     * Undo: the latest change still to undo, one made in the list or what Find changes found, put back as it was, off
-     * the main thread; what it did shows under Find changes, the list back at its top to show it.
-     */
-    private fun undo() {
-        val step = undos.lastOrNull() ?: return
-        if (reading) return
-        reading = true
-        tools()
-        find<ListView>(R.id.system_list).smoothScrollToPositionFromTop(0, 0) // Not setSelection: no header by keys
-        note(toolNote, getString(R.string.undoing), R.color.text2)
-        thread {
-            val (failed, error) = try {
-                SystemSettings.putAll(this, step) to null
-            } catch (e: Exception) { // As without Wi-Fi: it stays, to try again
-                null to (e.message ?: e.toString())
+        /** [value] for [key] in [ns] as it now is, or none for null: in the list without a read. */
+        private fun applied(ns: String, key: String, value: String?) {
+            all = all?.let { all ->
+                val rest = all.filterNot { it.ns == ns && it.key == key }
+                (if (value == null) rest else rest + Setting(ns, key, value)).sortedWith(BY_NAME)
             }
-            runOnUiThread {
-                reading = false
-                if (failed != null) undos.removeIf { it === step } // Done; what didn't go wouldn't on a second try
-                if (isDestroyed) return@runOnUiThread
-                tools()
-                if (failed == null) return@runOnUiThread note(toolNote, error.orEmpty(), R.color.warning)
-                for (c in step) if (c !in failed) applied(c.ns, c.key, c.then)
-                if (failed.isEmpty()) {
-                    note(toolNote, resources.getQuantityString(R.plurals.undone, step.size, step.size), R.color.success)
-                } else {
-                    val names = failed.joinToString(", ") { "${it.ns}/${it.key}" }
-                    note(toolNote, getString(R.string.undo_failed, names), R.color.warning)
+        }
+
+        /** The rows shown, as one card; last, Add, for a new name. */
+        private inner class Rows : BaseAdapter() {
+            var items = emptyList<Setting>()
+                private set
+            private var add: String? = null
+
+            fun show(items: List<Setting>, add: String?) {
+                this.items = items
+                this.add = add
+                notifyDataSetChanged()
+            }
+
+            override fun getCount() = items.size + if (add != null) 1 else 0
+            override fun getItem(position: Int): Any = items.getOrNull(position) ?: add.orEmpty()
+            override fun getItemId(position: Int) = position.toLong()
+
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = convertView ?: layoutInflater.inflate(R.layout.setting_row, parent, false)
+                view.setBackgroundResource(when {
+                    count == 1 -> R.drawable.list_one
+                    position == 0 -> R.drawable.list_first
+                    position == count - 1 -> R.drawable.list_last
+                    else -> R.drawable.list_mid
+                })
+                val setting = items.getOrNull(position)
+                view.findViewById<TextView>(R.id.key).text = setting?.key ?: getString(R.string.add_setting, add)
+                view.findViewById<TextView>(R.id.value).text = when {
+                    setting == null -> getString(if (properties) R.string.new_property else R.string.new_setting)
+                    properties -> setting.value.ifEmpty { getString(R.string.nothing) }
+                    else -> "${setting.ns} · ${setting.value.ifEmpty { getString(R.string.nothing) }}"
                 }
-                filter()
+                return view
+            }
+
+            fun tapped(position: Int) {
+                val setting = items.getOrNull(position)
+                if (setting != null) change(setting, setting.key) else add?.let { change(null, it) }
             }
         }
-    }
 
-    /**
-     * Find changes: a tap notes every setting, property and flag; coming back to the app, or a tap on Compare, shows
-     * what changed since in the list, as was → now; Show all, the list again.
-     */
-    private fun findChanges() {
-        when {
-            found != null -> {
-                found = null
-                toolNote.shown = false
-                findTool.setText(R.string.find_changes)
-                filter()
+        /**
+         * The popup for setting [key]: [old] as it stands, its namespace and value, or, for a new setting, the
+         * namespace to put it in; its value to change. Saved, the list shows it at once, without a read.
+         */
+        private fun change(old: Setting?, key: String) {
+            if (busy) return // [old] may be about to change, and Save would keep the wrong one for Undo
+            val view = layoutInflater.inflate(R.layout.setting, FrameLayout(this@MainActivity), false)
+            val was = view.findViewById<TextView>(R.id.set_was)
+            val where = view.findViewById<Choices>(R.id.set_ns)
+            val value = view.findViewById<EditText>(R.id.set_value)
+            val note = view.findViewById<TextView>(R.id.set_note)
+            val save = view.findViewById<TextView>(R.id.set_save)
+            view.findViewById<TextView>(R.id.popup_name).apply {
+                text = key
+                setTextIsSelectable(true)
             }
-            before != null -> compare()
-            else -> snapshot(null)
-        }
-    }
-
-    /** Find changes' snapshot, off the main thread: kept as [before], or, with [then] the one before, compared. */
-    private fun snapshot(then: List<Setting>?) {
-        if (AdbKey.paired(this) == null) return note(toolNote, getString(R.string.pair_first), R.color.warning)
-        if (reading) return
-        reading = true
-        away = false
-        tools()
-        note(toolNote, getString(if (then == null) R.string.noting else R.string.looking), R.color.text2)
-        thread {
-            val (now, error) = try {
-                SystemSettings.dump(this) to null
-            } catch (e: Exception) {
-                null to (e.message ?: e.toString())
-            }
-            runOnUiThread {
-                reading = false
-                if (isDestroyed) return@runOnUiThread
-                tools()
-                if (now == null) return@runOnUiThread note(toolNote, error.orEmpty(), R.color.warning)
-                settingsAll = now.filter { it.ns in NAMESPACES } // As read for it: the list too
-                if (then == null) {
-                    before = now
-                    note(toolNote, getString(R.string.watching), R.color.text2)
-                    findTool.setText(R.string.compare)
-                } else {
-                    before = null
-                    found = changed(then, now)
-                    val undoable = found.orEmpty().filter { it.ns in NAMESPACES && it.undoable }
-                    if (undoable.isNotEmpty()) undos += undoable
-                    tools()
-                    toolNote.shown = false
-                    findTool.setText(R.string.show_all)
+            if (old != null) {
+                val shown = old.value.ifEmpty { getString(R.string.nothing) }
+                was.text = if (properties) getString(R.string.was, shown) else getString(R.string.ns_was, old.ns, shown)
+                value.setText(old.value)
+                value.setSelection(value.text.length)
+            } else {
+                was.setText(if (properties) R.string.new_property else R.string.new_setting)
+                where.shown = !properties
+                where.choose(maxOf(0, namespace.chosen - 1)) // The namespace looked in, or Global
+                for (i in 0 until where.childCount) where.getChildAt(i).setOnClickListener {
+                    if (i != where.chosen) where.choose(i, slide = true)
                 }
-                filter()
+            }
+            val dialog = popup(view)
+            fun save() {
+                if (busy) return note(note, getString(R.string.working), R.color.text2) // One write at a time
+                val ns = old?.ns ?: if (properties) PROPERTY else NAMESPACES[where.chosen]
+                val text = value.text.toString()
+                busy(true)
+                save.isEnabled = false
+                save.alpha = 0.5f
+                thread {
+                    val (change, error) = try {
+                        SystemSettings.put(this@MainActivity, ns, key, text) to null
+                    } catch (e: Exception) {
+                        null to (e.message ?: e.toString())
+                    }
+                    runOnUiThread {
+                        if (change != null && change.then != text) undos += change // What Undo puts back
+                        busy(false)
+                        if (isDestroyed) return@runOnUiThread
+                        save.isEnabled = true
+                        save.alpha = 1f
+                        if (error != null) { // Under the count when the popup was closed meanwhile
+                            return@runOnUiThread note(if (dialog.isShowing) note else resultNote, error,
+                                R.color.warning)
+                        }
+                        applied(ns, key, text)
+                        filter()
+                        dialog.dismiss()
+                    }
+                }
+            }
+            save.setOnClickListener { save() }
+            value.setOnEditorActionListener { _, id, _ -> (id == EditorInfo.IME_ACTION_DONE).also { if (it) save() } }
+            view.findViewById<View>(R.id.set_cancel).setOnClickListener { dialog.dismiss() }
+            value.requestFocus()
+            open(dialog, typing = true)
+        }
+
+        /**
+         * Undo: the latest change still to undo, put back as it was, off the main thread; what it did shows under the
+         * count, the list back at its top to show it. One the shell refuses goes: a second try would fail alike.
+         */
+        fun undo() {
+            val step = undos.lastOrNull() ?: return
+            if (busy) return
+            busy(true)
+            list.smoothScrollToPositionFromTop(0, 0) // Not setSelection: no header by keys
+            note(resultNote, getString(R.string.undoing), R.color.text2)
+            thread {
+                val error = try {
+                    SystemSettings.put(this@MainActivity, step.ns, step.key, step.then)
+                    null
+                } catch (e: Exception) { // As without Wi-Fi: it stays, to try again
+                    e
+                }
+                runOnUiThread {
+                    if (error == null || error is Refused) undos.removeIf { it === step }
+                    busy(false)
+                    if (isDestroyed) return@runOnUiThread
+                    when (error) {
+                        null -> {
+                            note(resultNote, getString(R.string.undone, step.key), R.color.success)
+                            applied(step.ns, step.key, step.then)
+                            filter()
+                        }
+                        is Refused -> note(resultNote, getString(R.string.undo_failed, step.key, error.message),
+                            R.color.warning)
+                        else -> note(resultNote, error.message ?: error.toString(), R.color.warning)
+                    }
+                }
             }
         }
-    }
-
-    /** What changed since Find changes' snapshot: in the list, in the settings' place. */
-    private fun compare() {
-        snapshot(before ?: return)
     }
 
     /** Settings: Wireless debugging Off and On, Pair; the fragments' folder; Appearance and the version. */
@@ -1317,7 +1268,9 @@ class MainActivity : Activity() {
         }
         find<View>(R.id.pair).setOnClickListener { pair() }
         folderState()
-        find<View>(R.id.choose_folder).setOnClickListener { chooseFolder() }
+        for (id in listOf(R.id.choose_folder, R.id.fragments_choose)) {
+            find<View>(id).setOnClickListener { chooseFolder() }
+        }
         val appearance = find<Choices>(R.id.appearance)
         appearance.choose(Appearance.get(this))
         for (i in 0 until appearance.childCount) appearance.getChildAt(i).setOnClickListener {
@@ -1381,12 +1334,10 @@ class MainActivity : Activity() {
 
     private companion object {
         /**
-         * Find changes' snapshot, while it waits for changes; main thread only. Kept beyond the screen: a change of
-         * dark theme, font size or display size, the very changes it may wait for, makes the screen anew.
+         * What Undo puts back on System and on Properties, the latest last: each a change made in the list; main thread
+         * only. Kept beyond the screen: a change of dark theme, font size or display size makes it anew.
          */
-        var before: List<Setting>? = null
-
-        /** What Undo puts back, the latest last: each a change in the list, or what Find changes found. */
-        val undos = ArrayList<List<Change>>()
+        val settingUndos = ArrayList<Change>()
+        val propertyUndos = ArrayList<Change>()
     }
 }

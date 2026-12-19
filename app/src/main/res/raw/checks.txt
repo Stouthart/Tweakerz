@@ -1,96 +1,366 @@
 # Checks: actions that only read, and change nothing. They run as the shell, as those in Actions.txt.
 
-## Device health: Check crashes, updates, rollbacks and the freezer
-b=$(date -d @$(sed -n 's/^btime //p' /proc/stat) '+%F %T' 2>/dev/null)
-d=$(dumpsys dropbox 2>/dev/null | awk -v b="$b" '/^[0-9-]+ [0-9:]+ [a-z_]+_(crash|anr) / && ($1" "$2) >= b')
-l=
-if [ -n "$d" ]; then
-  set -- $(echo "$d" | tail -1)
-  l=" · Last $(dumpsys dropbox --print $1 $2 $3 2>/dev/null | sed -n 's/[[:cntrl:]]//g;/^Process: /{s///p;q;}')"
-  if t=$(date -d "$1 $2" +%s 2>/dev/null) && s=$(($(date +%s) - t)) && [ $s -ge 0 ]; then
-    m="$((s % 3600 / 60))m"
-    [ $s -lt 3600 ] || m="$((s % 86400 / 3600))h $m"
-    [ $s -lt 86400 ] || m="$((s / 86400))d $m"
-    l="$l · $m ago"
-  fi
-fi
-echo "Crashes/ANRs: $(echo "$d" | grep -c .) since boot$l"
-v=$(dumpsys package com.google.android.modulemetadata 2>/dev/null | sed -n 's/.*versionName=//p' | head -1)
-echo "Play update: $v"
+## Device health: Check updates, rollbacks and the freezer
+echo "Play update: $(dumpsys package com.google.android.modulemetadata 2>/dev/null |
+  sed -n '/versionName=/{s/.*versionName=//p;q;}')"
 echo "Rollbacks: $(dumpsys rollback 2>/dev/null | grep -c 'state: committed') committed"
-p=$(for a in $(pm list packages -d 2>/dev/null | cut -d: -f2); do
+# Only a system app can be persistent: Android takes the flag from any other
+set -- $(for a in $(cmd package list packages -d -s 2>/dev/null); do
+  a=${a#package:}
   (dumpsys package "$a" 2>/dev/null | grep -q 'pkgFlags.*PERSISTENT' && echo "$a") &
 done; wait)
-echo "Disabled persistent: ${p:-none}"
-echo "Frozen apps: $(dumpsys activity 2>/dev/null | sed -n 's/^ *Apps frozen: //p' | head -1)"
+echo "Disabled persistent: ${*:-none}"
+# The freezer's count from the cached app optimizer's own dump: 4 KB, not the whole of Activity Manager's
+echo "Frozen apps: $(dumpsys activity cao 2>/dev/null | sed -n '/^ *Apps frozen: /{s///p;q;}')"
+
+## Crashes: Crashes and ANRs kept since boot, and the last 5 Android kept, each with its time, app and error
+# Since boot: by each entry's file, named for the ms it was written at, against the kernel's boot time. Not by the time
+# shown, which Android writes in the device's own digits, as it is asked for each entry.
+while read -r k b; do [ "$k" = btime ] && break; done </proc/stat
+set -- $(dumpsys dropbox --file 2>/dev/null | awk -v b="$b" '
+  /^Drop box contents: / { ok = 1 }
+  /^\*\*\* SERVICE .+ DUMP TIMEOUT \([0-9]+m?s\) EXPIRED \*\*\*$/ { ok = 0; exit }
+  on && match($0, /@[0-9]+\.(txt|dat|lost)/) { n += (substr($0, RSTART + 1) + 0 >= b * 1000); on = 0; next }
+  /^[^ ]+ [^ ]+ [a-z_]+_(crash|anr) \(/ { c[$1 $2 $3]++; e[++k] = $1 " " $2 " " $3 " " c[$1 $2 $3]; on = 1; next }
+  /^[^ ]+ [^ ]+ [^ ]+ \(/ { on = 0 }
+  END { if (ok) print n + 0; for (i = k; ok && i > k - 5 && i; i--) print e[i] }')
+[ $# -gt 0 ] || { echo "Crashes: not readable"; exit 1; }
+echo "Crashes/ANRs kept since boot: $1"; shift
+# Each by itself, newest first, the m-th of those at the same second under one tag: its process, then an ANR's
+# subject, a native crash's abort message or else its signal, or the first line of a crash's stack trace
+while [ $# -ge 4 ]; do
+  dumpsys dropbox --print "$1" "$2" "$3" 2>/dev/null | awk -v w="$1 ${2%:*}" -v k="$3" -v m="$4" '
+  /^=+$/ { if (++b > m) exit; next }
+  b < m { next }
+  { gsub(/[[:cntrl:]]/, "") }
+  p == "" { if (/^Process: /) p = substr($0, 10); next }
+  !body { if (/^Subject: /) e = substr($0, 10); else if ($0 == "") { if (e != "") exit; body = 1 }; next }
+  k ~ /native/ { if (/^Abort message: /) { e = substr($0, 16); exit }; if (g == "" && /^signal /) g = $0; next }
+  k ~ /anr$/ { exit }
+  $0 != "" { e = $0; exit }
+  END {
+    if (e == "") e = g
+    print w " · " (p == "" ? "unknown" : p) " · " (k ~ /native/ ? "native crash" : k ~ /anr$/ ? "ANR" : "crash")
+    if (e != "") print "  " (length(e) > 160 ? substr(e, 1, 159) "…" : e)
+  }'
+  shift 4
+done
 
 ## Memory hogs: The 5 processes that use the most memory right now
-dumpsys meminfo 2>/dev/null | sed -n '/^Total PSS by process:/,/^$/p' | sed -n 2,6p | tr -d , |
-  sed 's/^ *\([0-9]*\)K: \([^ ]*\).*/\1 \2/' | while read k p; do printf "%5d MB  %s\n" $((k / 1024)) "$p"; done
+# A busy device can take more than dumpsys's own 10 seconds to measure every process.
+dumpsys -T 30000 meminfo 2>/dev/null | awk '/^Total PSS by process:/ { on = 1; next } on && (!NF || ++n > 5) { exit }
+  on { k = $1; gsub(/[^0-9]/, "", k); printf "%5d MB  %s\n", k / 1024, $2 }
+  END { if (!n) { print "Memory: not readable"; exit 1 } }'
 
 ## Temperatures: Android's throttling, and the hottest CPU and GPU, the battery and the skin
-t=$(dumpsys thermalservice 2>/dev/null)
-case $(echo "$t" | sed -n 's/^Thermal Status: //p' | head -1) in
-  0) s=none ;; 1) s=light ;; 2) s=moderate ;; 3) s=severe ;; 4) s=critical ;; 5) s=emergency ;; 6) s=shutdown ;;
-  *) s=unknown ;;
-esac
-echo "Throttling: $s"
-echo "$t" | sed -n '/^Current temperatures from HAL/,/^[A-Z]/p' |
-  sed -n 's/.*mValue=\([0-9.-]*\), mType=\([0-3]\),.*/\2 \1/p' | sort -k1,1n -k2,2rn |
-  awk '!seen[$1]++ { split("CPU GPU Battery Skin", n, " "); printf "%s: %.1f °C\n", n[$1 + 1], $2 }'
+dumpsys thermalservice 2>/dev/null | awk '
+/^Thermal Status: / && s == "" { s = $3 }
+/^Current temperatures from HAL/ { on = 1; next }
+on && /^[A-Z]/ { on = 0 }
+# Each sensor as Temperature{mValue=41.2, mType=0, ...}: the hottest of each type, CPU, GPU, battery and skin
+on && /mValue=/ {
+  v = $0; sub(/.*mValue=/, "", v); sub(/,.*/, "", v); k = $0; sub(/.*mType=/, "", k); sub(/,.*/, "", k)
+  if (k ~ /^[0-3]$/ && (!(k in t) || v + 0 > t[k])) t[k] = v + 0
+}
+END {
+  split("none light moderate severe critical emergency shutdown", n, " ")
+  print "Throttling: " (s ~ /^[0-6]$/ ? n[s + 1] : "unknown")
+  split("CPU GPU Battery Skin", n, " ")
+  for (k = 0; k < 4; k++) if (k in t) printf "%s: %.1f °C\n", n[k + 1], t[k]
+}'
 
 ## Battery: Its level, state, temperature, health and charge cycles
-b=$(dumpsys battery 2>/dev/null)
-v() { echo "$b" | sed -n "s/^  $1: //p" | head -1; }
-case $(v status) in
-  2) s=charging ;; 3) s=discharging ;; 4) s="not charging" ;; 5) s=full ;; *) s=unknown ;;
-esac
-case $(v health) in
-  2) h=good ;; 3) h=overheated ;; 4) h=dead ;; 5) h="over voltage" ;; 7) h=cold ;; *) h=failing ;;
-esac
-echo "Level: $(v level)% · $s"
-echo "Temperature: $(awk -v t="$(v temperature)" 'BEGIN { printf "%.1f", t / 10 }') °C"
-echo "Health: $h"
-c=$(cat /sys/class/power_supply/battery/cycle_count 2>/dev/null) || c="not readable on this device"
-echo "Charge cycles: $c"
+{ read -r c </sys/class/power_supply/battery/cycle_count; } 2>/dev/null || c="not readable on this device"
+dumpsys battery 2>/dev/null | awk -v c="$c" '
+# Its lines as "  level: 85", two spaces in: the first of each
+/^  [a-z][a-z ]*: / { k = substr($0, 3); sub(/:.*/, "", k); if (!(k in v)) { v[k] = $0; sub(/^[^:]*: /, "", v[k]) } }
+END {
+  s = v["status"]; h = v["health"]
+  print "Level: " v["level"] "% · " (s == 2 ? "charging" : s == 3 ? "discharging" : s == 4 ? "not charging" : \
+    s == 5 ? "full" : "unknown")
+  printf "Temperature: %.1f °C\n", v["temperature"] / 10
+  print "Health: " (h == 2 ? "good" : h == 3 ? "overheated" : h == 4 ? "dead" : h == 5 ? "over voltage" : \
+    h == 6 ? "failing" : h == 7 ? "cold" : "unknown")
+  print "Charge cycles: " c
+}'
 
 ## Wi-Fi check: The network, its standard and band, the signal, the link speed and the router's ping
-w=$(cmd wifi status 2>/dev/null | grep -m1 'WifiInfo: SSID: ' | tr , '\n')
-f() { echo "$w" | sed -n "s/^ *$1: //p" | head -1; }
-r=$(f RSSI)
-q=weak; [ "$r" -ge -75 ] && q=fair; [ "$r" -ge -67 ] && q=good; [ "$r" -ge -55 ] && q=excellent
-m=$(f Frequency); m=${m%MHz}
-b="2.4 GHz"; [ "$m" -ge 5000 ] && b="5 GHz"; [ "$m" -ge 5925 ] && b="6 GHz"
-case $(f 'Wi-Fi standard') in
-  11n) g="Wi-Fi 4" ;; 11ac) g="Wi-Fi 5" ;; 11ax) g="Wi-Fi 6" ;; 11be) g="Wi-Fi 7" ;; *) g="Wi-Fi" ;;
-esac
-echo "Network: $(f 'WifiInfo: SSID' | tr -d '"')"
-echo "Standard: $g · $b"
-echo "Signal: $r dBm · $q"
-echo "Link speed: $(f 'Link speed' | sed 's/Mbps/ Mbps/')"
-gw=$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* via \([^ ]*\) .*/\1/p' | head -1)
-if [ -n "$gw" ]; then
-  a=$(ping -c 5 -i 0.2 -W 1 "$gw" 2>/dev/null | sed -n 's|^rtt [^=]*= [^/]*/\([^/]*\)/.*|\1|p')
-  echo "Router: $(awk -v a="$a" 'BEGIN { if (a == "") print "no answer"; else printf "%.1f ms on average", a }')"
-fi
+# The router pinged while Wi-Fi's status is read; each gives one line, written whole.
+g=; set -- $(ip route get 1.1.1.1 2>/dev/null)
+while [ $# -gt 1 ]; do [ "$1" = via ] && { g=$2; break; }; shift; done
+{ [ -n "$g" ] && ping -c 5 -i 0.2 -W 1 "$g" 2>/dev/null | grep '^rtt ' &
+  cmd wifi status 2>/dev/null | grep -m1 'WifiInfo: SSID: '; wait; } | awk -v g="$g" '
+/^rtt / { split($4, x, "/"); a = x[2]; next }
+{ # The name first. In quotes it may hold quotes, the ", " between the fields and field names, but not a whole BSSID
+  # with the MAC after it: 32 bytes at most. One in hex has no quotes, nor commas.
+  s = substr($0, index($0, "SSID: ") + 6); q = substr(s, 1, 1) == "\""; h = "[0-9a-f][0-9a-f]"
+  b = match(s, ", BSSID: " h ":" h ":" h ":" h ":" h ":" h ", MAC: ") ? RSTART : index(s, ", BSSID: ")
+  ssid = substr(s, 1 + q, b - 1 - 2 * q)
+  n = split(substr(s, b + 2), f, ", ")
+  for (i = 1; i <= n; i++) { k = f[i]; sub(/: .*/, "", k); if (!(k in w)) { w[k] = f[i]; sub(/^[^:]*: /, "", w[k]) } }
+}
+END {
+  if (!("RSSI" in w)) { print "Network: none"; exit }
+  r = w["RSSI"] + 0; m = w["Frequency"] + 0; d = w["Wi-Fi standard"]
+  print "Network: " ssid
+  print "Standard: " (d == "11n" ? "Wi-Fi 4" : d == "11ac" ? "Wi-Fi 5" : d == "11ax" ? "Wi-Fi 6" : d == "11be" ? \
+    "Wi-Fi 7" : "Wi-Fi") " · " (m >= 5925 ? "6 GHz" : m >= 5000 ? "5 GHz" : "2.4 GHz")
+  print "Signal: " r " dBm · " (r >= -55 ? "excellent" : r >= -67 ? "good" : r >= -75 ? "fair" : "weak")
+  s = w["Link speed"]; sub(/Mbps$/, " Mbps", s); print "Link speed: " s
+  if (g != "") print "Router: " (a == "" ? "no answer" : sprintf("%.1f ms on average", a))
+}'
 
-## App info: An app's version, updates and source, and how freely it may run [app]
-d=$(dumpsys package "$app" 2>/dev/null)
-v() { echo "$d" | sed -n "s/^ *$1=//p" | head -1 | cut -d' ' -f1; } # Its first word
-t() { echo "$d" | sed -n "s/^ *$1=//p" | head -1 | cut -d' ' -f1-2; } # A date and time
-echo "Version: $(v versionName) (code $(v versionCode))"
-u=$(t lastUpdateTime)
-case $u in 1970-*) echo "Updated: never (built in)" ;; *) echo "Updated: $u · installed $(v firstInstallTime)" ;; esac
-i=$(v installerPackageName)
-w=sideloaded; echo "$d" | grep -q '^ *pkgFlags=\[.* SYSTEM ' && w="built in"
-case $i in com.android.vending) i="Play Store" ;; null | "") i=$w ;; esac
-echo "From: $i"
-case $(am get-standby-bucket "$app" 2>/dev/null) in
-  5) k=exempted ;; 10) k=active ;; 20) k="working set" ;; 30) k=frequent ;; 40) k=rare ;; 45) k=restricted ;;
-  50) k=never ;; *) k=unknown ;;
-esac
-echo "Standby bucket: $k"
-a=allowed; cmd appops get "$app" RUN_ANY_IN_BACKGROUND 2>/dev/null | grep -q ': ignore' && a="not allowed"
-u=optimized; dumpsys deviceidle whitelist 2>/dev/null | grep -q ",$app," && u=unrestricted
-pm list packages -d 2>/dev/null | grep -qx "package:$app" && echo "State: disabled"
-echo "Background: $a · Battery: $u"
+## BT Audio: The music's path to Bluetooth, the headphones' codec and the direct output
+# The music app's stream (media first, then a game's), as Android hands it on: resampled or not, cut to 16 bits or not,
+# the effects on it, its underruns and gain. A relay shows as the app it captures, then the relaying app's own output.
+# Then the headphones, and their codec's rate, depth and bit rate where the phone encodes it in software: read from the
+# Bluetooth stack's dump, once, only with headphones connected, as on a Samsung phone that dump can make the music skip
+# for a moment; where the audio chip encodes, the dump says so and no more. Last, whether an app may play past the mixer
+# to Bluetooth: a direct output, which may be one app's at a time, and which audio.offload.disable=1 keeps all apps off.
+h=$(dumpsys -T 5000 audio 2>/dev/null | grep -m1 '(bt_a2dp) name:')
+{
+  echo "@ flinger"; dumpsys -T 5000 media.audio_flinger 2>/dev/null
+  echo "@ policy"; dumpsys -T 5000 media.audio_policy 2>/dev/null
+  echo "@ apps"; cmd package list packages -U 2>/dev/null
+  echo "@ headphones"; echo "$h"
+  if [ -n "$h" ]; then
+    echo "@ bluetooth"
+    dumpsys -T 5000 bluetooth_manager 2>/dev/null | sed -n '/A2dpOffloadEnabled/p; /^A2DP /,/^[^ A]/p'
+  fi
+  echo "@ offload $(getprop audio.offload.disable)"
+} | awk '
+function hex(s,   i, c, n) {
+  s = tolower(s); sub(/^0x/, "", s)
+  for (i = 1; i <= length(s); i++) {
+    c = index("0123456789abcdef", substr(s, i, 1)); if (!c) break; n = n * 16 + c - 1
+  }
+  return n + 0
+}
+function khz(hz,   s) {
+  if (hz % 1000 == 0) return hz / 1000 " kHz"
+  s = sprintf("%.3f", hz / 1000); sub(/0+$/, "", s); return s " kHz"
+}
+# An AUDIO_FORMAT_ value: PCM by its depth, else the codec it holds
+function depth(f) {
+  if (f == 1) return "16-bit"; if (f == 2) return "8-bit"; if (f == 3) return "32-bit"
+  if (f == 5) return "32-bit float"; if (f == 4 || f == 6) return "24-bit"
+  f = int(f / 16777216)
+  if (f == 1) return "MP3"; if (f >= 4 && f <= 6) return "AAC"; if (f == 7) return "Vorbis"; if (f == 8) return "Opus"
+  if (f == 9) return "AC-3"; if (f == 10) return "E-AC-3"; if (f == 27) return "FLAC"; if (f == 28) return "ALAC"
+  return "compressed"
+}
+# The bits a sample takes on its way: 8_24 travels in 32; 0 for a compressed stream
+function bits(f) { return f == 1 ? 16 : f == 2 ? 8 : f == 6 ? 24 : f >= 3 && f <= 5 ? 32 : 0 }
+# The channels in a mask, whose top two bits say whether they are positions or indexes
+function nch(mask,   v, n) {
+  v = hex(mask) % 1073741824
+  while (v > 0) { n += v % 2; v = int(v / 2) }
+  return n + 0
+}
+function channels(mask,   n) { n = nch(mask); return n == 1 ? "Mono" : n == 2 ? "Stereo" : n " channels" }
+function codec(c) {
+  c = int(hex(c) / 16777216)
+  return c == 31 ? "SBC" : c == 4 ? "AAC" : c == 32 ? "aptX" : c == 33 ? "aptX HD" : c == 35 ? "LDAC" : \
+    c == 39 ? "aptX Adaptive" : c == 43 ? "LC3" : c == 8 ? "Opus" : ""
+}
+function plain(s) { s = tolower(s); gsub(/[^a-z0-9]/, "", s); return s }
+function device(o,   d) {
+  if (!match(odev[o], /AUDIO_DEVICE_OUT_[A-Z0-9_]+/)) return "?"
+  d = substr(odev[o], RSTART + 17, RLENGTH - 17)
+  if (d ~ /BLUETOOTH_A2DP/) return "Bluetooth"; if (d ~ /^BLE_/) return "Bluetooth LE Audio"
+  if (d ~ /USB_DEVICE|USB_HEADSET/) return "USB DAC"; if (d ~ /WIRED_HEAD/) return "wired headphones"
+  if (d ~ /SPEAKER/) return "the speaker"; if (d ~ /EARPIECE/) return "the earpiece"; if (d ~ /HDMI/) return "HDMI"
+  if (d ~ /REMOTE_SUBMIX/) return "a capture"
+  d = tolower(d); gsub(/_/, " ", d); return d
+}
+function kind(o) {
+  if (otype[o] == "BIT_PERFECT") return "Bit-perfect"; if (otype[o] == "OFFLOAD") return "Offload"
+  if (otype[o] == "DIRECT") return "Direct"; if (otype[o] == "SPATIALIZER") return "Spatializer"
+  if (oflags[o] ~ /DEEP_BUFFER/) return "Deep buffer"; if (oflags[o] ~ /PRIMARY/) return "Primary"
+  if (oflags[o] ~ /FAST/) return "Fast"; return "Mixer"
+}
+# Mixed with whatever else plays, at its own rate: anything but a thread that passes one stream straight on
+function mixed(o) { return otype[o] == "MIXER" || otype[o] == "SPATIALIZER" || otype[o] == "DUPLICATING" }
+function app(uid) { return uid == "" ? "an app" : uid in apps ? apps[uid] : "uid " uid }
+# Where the gain and underruns columns stand after the usage, by the heading; each "dB" belongs to the one before
+function columns(   i, n, u) {
+  gcol = ucol = 0
+  for (i = 1; i <= NF; i++) {
+    if (tolower($i) == "db") continue
+    n++
+    if ($i == "Usg") u = n
+    else if (u && $i == "G" && !gcol) gcol = n - u
+    else if (u && $i == "Underruns" && !ucol) ucol = n - u
+  }
+}
+# A track row: up to two type marks (S: a clip loaded whole), id, active, pid/uid (the pid alone before Android 15),
+# session, port id, state, flags, format, channel mask, rate, ST and usage, then the columns past it
+function track(   i, c, j, t, marks) {
+  for (i = 1; i <= 2 && $i ~ /^[A-Z?][A-Z0-9?]*$/; i++) marks = marks " " $i " "
+  if ($i !~ /^[0-9]+$/ || ($(i + 1) != "yes" && $(i + 1) != "no")) return
+  c = $(i + 2)
+  if (c ~ /^[0-9]+\/$/) { uid = $(i + 3); j = i + 4 }
+  else if (c ~ /^[0-9]+\/[0-9]+$/) { uid = c; sub(/.*\//, "", uid); j = i + 3 }
+  else { uid = ""; j = i + 3 }
+  if ($(j + 3) !~ /^0x/ || $(j + 6) !~ /^[0-9]+$/) return
+  t = ++tracks
+  tout[t] = o; tuid[t] = uid; tsession[t] = $j + 0
+  tplays[t] = $(i + 1) == "yes" && $(j + 2) != "P" && $(j + 2) != "p"
+  tfmt[t] = hex($(j + 4)); tmask[t] = $(j + 5); thz[t] = $(j + 6) + 0; tusage[t] = hex($(j + 8))
+  tmusic[t] = marks !~ / S / && (tusage[t] == 1 || tusage[t] == 14 || tusage[t] == 0)
+  tgain[t] = gcol ? $(j + 8 + gcol) : ""
+  tunder[t] = ucol ? $(j + 8 + ucol) : ""; sub(/[<*?]$/, "", tunder[t])
+}
+# The effects on output o that act on track t: its session, and those of the whole output
+function effects(o, t,   e) {
+  for (e = 1; e <= nfx; e++) if (fxout[e] == o && (fxsession[e] <= 0 || fxsession[e] == tsession[t])) {
+    if (!(fxname[e] in fxon)) fxlist[++nlist] = fxname[e]
+    fxon[fxname[e]] = fxon[fxname[e]] || fxstate[e]
+  }
+}
+/^@ / { sec = $2; if (sec == "offload") offload = $3; next }
+sec == "flinger" {
+  if (/^\*\*\* SERVICE .+ DUMP TIMEOUT \([0-9]+m?s\) EXPIRED \*\*\*$/) broken = 1
+  if (/^Output thread /) {
+    o = ++outs; s = $0; sub(/.*\(/, "", s); sub(/\).*/, "", s); otype[o] = s; rows = 0; part = 1; next
+  }
+  if (/^(Input|Record) thread /) { o = rows = 0; part = 2; next }
+  if (o && /^  Standby: /) { ostandby[o] = $2; next }
+  if (o && /^  Sample rate: /) { ohz[o] = $3 + 0; next }
+  if (o && /^  HAL format: /) { ofmt[o] = hex($3); next }
+  if (o && /^  Output devices:/) { odev[o] = $0; next }
+  if (o && /^  AudioStreamOut: /) { oflags[o] = $0; next }
+  if (o && /^  [0-9]+ Tracks/) { rows = $1 + 0; next }
+  if (o && rows > 0 && /^    /) { if ($1 == "Type") columns(); else { rows--; track() }; next }
+  rows = 0
+  s = $0; sub(/^[ \t]+/, "", s)
+  if (s ~ /^Orphan Effect Chains/) part = 3
+  else if (s ~ /^Session State Registered Internal Enabled/) state = 1
+  else if (state) { state = 0; named = 1; quiet = 0; session = $1 + 0; on = $5 == "y" && $6 != "y" }
+  # An effect flagged NO_PROCESS (0x00800000) processes no audio, as a volume listener: left out
+  else if (named && s ~ /^- flags: /) { split(s, a, " "); quiet = int(hex(substr(a[3], length(a[3]) - 5, 1)) / 8) % 2 }
+  else if (named && s ~ /^- name: /) {
+    named = 0
+    if (part == 1 && o && !quiet) {
+      nfx++; fxout[nfx] = o; fxsession[nfx] = session; fxname[nfx] = substr(s, 9); fxstate[nfx] = on
+    }
+  }
+  next
+}
+sec == "policy" {
+  if (/^\*\*\* SERVICE .+ DUMP TIMEOUT \([0-9]+m?s\) EXPIRED \*\*\*$/) late = 1
+  s = $0; sub(/^[ \t]+/, "", s)
+  if (s ~ /^- Output MixPorts/) { mixports = 1; next }
+  if (s ~ /^- (Input MixPorts|Declared devices|Audio Routes)/) { mixports = p = 0; next }
+  if (!mixports) next
+  if ($0 ~ /^ +[0-9]+\. "[^"]*"; 0x[0-9a-fA-F]+ \(/) { p = ++ports; pflags[p] = $0; listing = 0; next }
+  if (!p) next
+  if (s ~ /^sampling rates: /) {
+    n = split(substr(s, 17), r, ", "); for (i = 1; i <= n; i++) if (r[i] + 0 > ptop[p]) ptop[p] = r[i] + 0
+  } else if (s ~ /^- Supported devices/) listing = 1
+  else if (listing && s ~ /AUDIO_DEVICE_OUT_/) pdev[p] = pdev[p] " " s
+  else if (s ~ /^- maxOpenCount: /) { listing = 0; s = substr(s, 17); pmax[p] = s + 0 }
+  next
+}
+sec == "apps" && $2 ~ /^uid:/ { u = substr($2, 5); if (!(u in apps)) apps[u] = substr($1, 9); next }
+sec == "headphones" && /\(bt_a2dp\) name:/ {
+  hname = $0; sub(/.*\(bt_a2dp\) name:/, "", hname); sub(/ addr:.*/, "", hname)
+  c = $0; if (sub(/.* codec: /, "", c)) { sub(/ .*/, "", c); hcodec = codec(c) }
+  hhave = 1; next
+}
+# The block of the codec in use, as "A2DP LDAC State:"; only where it has the encoder details, not settings alone
+sec == "bluetooth" {
+  if ($1 == "A2dpOffloadEnabled:" && $2 == "true") chip = 1
+  if (/^[^ ]/) {
+    if (mine) taken = 1
+    s = $0; mine = !taken && sub(/^A2DP /, "", s) && sub(/ State:$/, "", s) && hcodec != "" && plain(s) == plain(hcodec)
+    next
+  }
+  if (!mine) next
+  if (/^  Config: /) { lhz = $2; sub(/^Rate=/, "", lhz); lbits = $3; sub(/^Bits=/, "", lbits); lhz += 0; lbits += 0 }
+  else if (/^  LDAC quality mode/) { lq = $0; sub(/.*: */, "", lq); if (lq != "") encoder = 1 }
+  else if (/^  LDAC transmission bitrate/) { lkb = $0; sub(/.*: */, "", lkb); lkb += 0 }
+  else if (/^  Encoder interval \(ms\):/ || /^  PCM read counts \(expected\/actual\)/) encoder = 1
+}
+END {
+  if (broken || !outs) { print "Audio: " (broken ? "its dump timed out" : "not readable"); exit 1 }
+  # The music: media first, then a game, then an app that names no usage; one played into a capture is a relay
+  for (t = 1; t <= tracks; t++) {
+    if (!tplays[t] || !tmusic[t]) continue
+    if (odev[tout[t]] ~ /REMOTE_SUBMIX/) { if (!cap) cap = t; continue }
+    if (tusage[t] == 1 && !media) media = t; else if (tusage[t] == 14 && !game) game = t; else if (!other) other = t
+  }
+  src = cap ? cap : media ? media : game ? game : other
+  last = media ? media : game ? game : other # What plays on: the music, or a relay with the captured music
+  if (cap && tuid[last] == tuid[cap]) last = 0
+  if (!src) print "Playing: nothing"
+  else {
+    k = int((thz[src] * bits(tfmt[src]) * nch(tmask[src]) + 500) / 1000)
+    print "Playing: " app(tuid[src]) " · " khz(thz[src]) " · " depth(tfmt[src]) " · " channels(tmask[src]) \
+      (k > 0 ? " · " k " kb/s" : "")
+  }
+  t = cap ? last : src; out = t ? tout[t] : 0
+  if (cap) {
+    co = tout[cap]
+    print (last ? "Relayed by: " app(tuid[last]) " · captured at " : "Captured at: ") khz(ohz[co]) " " depth(ofmt[co])
+    effects(co, cap)
+  }
+  if (out) {
+    effects(out, t)
+    for (i = 1; i <= nlist; i++) {
+      list = list (i > 1 ? " · " : "") fxlist[i] (fxon[fxlist[i]] ? " on" : " off")
+      if (fxon[fxlist[i]]) changes = changes (changes == "" ? "" : ", ") fxlist[i] " on"
+    }
+    cut = ofmt[out] == 1 && tfmt[t] >= 3 && tfmt[t] <= 6
+    to = khz(ohz[out]) " to " device(out)
+    if (cap && thz[cap] != ohz[co]) path = "resampled " khz(thz[cap]) " → " khz(ohz[co]) " by the capture"
+    else if (mixed(out) && thz[t] != ohz[out]) path = "resampled " khz(thz[t]) " → " khz(ohz[out])
+    else if (changes != "") path = changes " · " to
+    else if (cut) path = "cut to 16-bit · " to
+    else if (mixed(out)) path = (cap ? "relayed, " : "") "not resampled · " khz(thz[t]) " to " device(out)
+    else path = (cap ? "relayed, " : "") "direct · " to
+    print "Path: " path
+    print "Output: " kind(out) " · " khz(ohz[out]) " " depth(ofmt[out]) " to " device(out)
+    if (cut) print "Bit depth: " depth(tfmt[t]) " → 16-bit, cut on the way"
+    if (cap && ofmt[co] == 1 && tfmt[cap] >= 3 && tfmt[cap] <= 6)
+      print "Bit depth: " depth(tfmt[cap]) " → 16-bit, as Android captures"
+    print "Effects: " (list == "" ? "none" : list)
+    if (tunder[t] != "") print "Underruns: " (tunder[t] + 0 == 0 ? "none" : tunder[t] " frames since the stream opened")
+    if (tgain[t] == "-inf") print "Gain: muted"
+    else if (tgain[t] != "") print "Gain: " (tgain[t] + 0 == 0 ? "none" : tgain[t] " dB, as Android lowers the stream")
+  }
+  if (!hhave) print "Headphones: none on Bluetooth"
+  else {
+    print "Headphones: " hname (hcodec != "" ? " · " hcodec : "")
+    if (lhz > 0 && encoder) {
+      line = khz(lhz) (lbits > 0 ? " " lbits "-bit" : "") (lkb > 0 ? " · " lkb " kb/s" : "")
+      line = line (lq != "" ? " · " lq : "")
+      if (out && odev[out] ~ /BLUETOOTH_A2DP/ && ohz[out] > 0)
+        line = line (ohz[out] == lhz ? " · same rate as the output" : " · resampled from " khz(ohz[out]))
+      print "Codec: " line
+    } else print "Codec: " (chip ? "encoded by the audio chip, rate not readable" : "not readable")
+    # The stream to the headphones sleeps about 3 s after the last sound stops
+    if (!(out && odev[out] ~ /BLUETOOTH_A2DP/)) {
+      awake = asleep = 0
+      for (o = 1; o <= outs; o++) if (odev[o] ~ /BLUETOOTH_A2DP/) {
+        if (ostandby[o] == "no") awake = 1; if (ostandby[o] == "yes") asleep = 1
+      }
+      if (awake || asleep) print "Bluetooth stream: " (awake ? "awake" : "asleep")
+    }
+  }
+  # A direct output to Bluetooth, past the mixer: not compressed offload, nor the low-latency mmap ones
+  for (p = 1; p <= ports; p++)
+    if (pflags[p] ~ /DIRECT/ && pflags[p] !~ /COMPRESS_OFFLOAD|MMAP/ && pdev[p] ~ /BLUETOOTH_A2DP/) {
+      direct = 1; if (ptop[p] > top) top = ptop[p]; if (pmax[p] == 1) single = 1
+    }
+  # Held: a direct output to Bluetooth holds a track, playing or paused, of an app other than the music and the relay
+  for (i = 1; i <= tracks; i++) {
+    o = tout[i]
+    if (otype[o] == "DIRECT" && odev[o] ~ /BLUETOOTH_A2DP/ && tuid[i] != "" && tuid[i] != tuid[src] && \
+      (!last || tuid[i] != tuid[last])) held = app(tuid[i])
+  }
+  if (offload == "1") print "Direct output: kept off by audio.offload.disable=1, as DTS Sound sets it"
+  else if (!direct) print "Direct output: " (late || !ports ? "audio policy not readable" : "none for Bluetooth")
+  else print "Direct output: for Bluetooth" (top ? ", up to " khz(top) : "") (single ? ", one app at a time" : "") \
+    (held != "" ? " · held by " held : "")
+}'

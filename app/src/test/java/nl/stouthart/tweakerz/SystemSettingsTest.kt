@@ -1,9 +1,7 @@
 package nl.stouthart.tweakerz
 
-import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class SystemSettingsTest {
@@ -29,53 +27,37 @@ class SystemSettingsTest {
         assertEquals("a=b", all.single { it.key == "Wifi_Sleep" }.value) // The first = ends the name
     }
 
+    // getprop's list, as the shell reads it for Properties: "[name]: [value]", a value over more lines too
+    private val properties = listed("""
+        property [ro.build.id]: [CP1A]
+        property [init.svc.vendor.x@1.0-service]: [running]
+        property [multi]: [first
+        property second]
+        property [debug.empty]: []
+    """.trimIndent())
+
     @Test
-    fun dumpWithPropertiesAndFlags() {
-        val dump = listed("""
-            global adb_wifi_enabled=1
-            property [ro.build.id]: [CP1A]
-            property [init.svc.vendor.x@1.0-service]: [running]
-            property [multi]: [first
-            property second]
-            flag runtime/flag=true
-            flag runtime/json={
-            flag   "a=b": 1
-            flag }
-            secure ui_night_mode=2
-            stray line
-        """.trimIndent())
+    fun propertiesByName() {
         assertEquals(listOf(
-            Setting("global", "adb_wifi_enabled", "1"),
+            Setting(PROPERTY, "debug.empty", ""),
             Setting(PROPERTY, "init.svc.vendor.x@1.0-service", "running"),
             Setting(PROPERTY, "multi", "first\nsecond"),
             Setting(PROPERTY, "ro.build.id", "CP1A"),
-            Setting(FLAG, "runtime/flag", "true"),
-            Setting(FLAG, "runtime/json", "{\n  \"a=b\": 1\n}"),
-            Setting("secure", "ui_night_mode", "2"),
-        ), dump)
+        ), properties)
+        assertEquals(listOf("ro.build.id"), matching(properties, "cp1a", PROPERTY).map { it.key })
     }
 
     @Test
-    fun changedBetweenTwoSnapshots() {
-        val before = listOf(Setting("global", "a", "1"), Setting("global", "b", "2"), Setting(PROPERTY, "c", "3"),
-            Setting("secure", "d", "null"))
-        val after = listOf(Setting("global", "a", "1"), Setting("global", "b", "5"), Setting(FLAG, "x/e", "4"),
-            Setting("secure", "d", "null"))
-        assertEquals(listOf(Change("global", "b", "5", "2"), Change(PROPERTY, "c", null, "3"),
-            Change(FLAG, "x/e", "4", null)), changed(before, after))
-        assertEquals(emptyList<Change>(), changed(before, before))
-        val changes = changed(before, after)
-        assertEquals(listOf("c"), matchingChanges(changes, "3", null).map { it.key }) // What it was
-        assertEquals(listOf("b"), matchingChanges(changes, "", "global").map { it.key })
-    }
-
-    @Test
-    fun failedUndoKeepsNamespacesApart() {
-        val global = Change("global", "same_name", "1", "0")
-        val secure = Change("secure", "same_name", "1", "0")
-        val attempted = listOf(global, secure)
-        assertEquals(setOf(secure), failedChanges(attempted, "1\n"))
-        assertThrows(IOException::class.java) { failedChanges(attempted, "2\n") }
+    fun addAPropertyOnlyForANameSetpropTakes() {
+        assertEquals("persist.log.tag", newKey(properties, " persist.log.tag ", PROPERTY))
+        assertEquals("vendor.x@1.0", newKey(properties, "vendor.x@1.0", PROPERTY)) // @ is fine in a property
+        assertNull(newKey(all, "vendor.x@1.0", "global")) // Not in a setting
+        assertNull(newKey(properties, "ro.build.id", PROPERTY))
+        for (bad in listOf(".log", "log.", "log..tag", "two words", "")) {
+            assertNull(bad, newKey(properties, bad, PROPERTY))
+        }
+        // A setting by the same name isn't a property
+        assertEquals("wifi_on", newKey(all, "wifi_on", PROPERTY))
     }
 
     @Test
@@ -113,29 +95,5 @@ class SystemSettingsTest {
         assertEquals("Invalid value: 2 for setting: accelerometer_rotation", reason(err))
         assertEquals("settings: not found", reason("\n settings: not found\nmore\n"))
         assertNull(reason(" \n"))
-    }
-
-    @Test
-    fun changedOverValuesAndNone() {
-        val adb = Wireless.ADB_WIFI_ENABLED
-        val before = listOf(
-            Setting("global", "wifi_on", "1"),
-            Setting("global", "same", "1"),
-            Setting("secure", "empty", "null"),
-            Setting("system", "was_gone", "3"),
-            Setting("global", adb, "0"),
-        )
-        val after = listOf(
-            Setting("global", "wifi_on", "0"),
-            Setting("global", "same", "1"),
-            Setting("system", "new_one", "5"),
-            Setting("system", "new_null", "null"),
-            Setting("global", adb, "1"),
-        )
-        // A setting without a value is as one that's gone: "empty" gone and "new_null" new are no change
-        val changes = changed(before, after)
-        assertEquals(listOf(Change("global", adb, "1", "0"), Change("system", "new_one", "5", null),
-            Change("system", "was_gone", null, "3"), Change("global", "wifi_on", "0", "1")), changes)
-        assertEquals(listOf(false, true, true, true), changes.map { it.undoable }) // Wireless debugging's own not
     }
 }

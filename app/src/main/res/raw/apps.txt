@@ -1,11 +1,52 @@
 # Actions on one app: each asks which app first, then runs with $app set to its package name. Tweakerz itself isn't
-# in the list: an action on it would end it.
+# in the list: an action on it would end it. App info only reads, as a check does.
 
-## Stop app: Stop one app, keeping its alarms and jobs [app]
-am stop-app "$app"
+## App info: An app's version, updates and source, and how freely it may run [app]
+dumpsys package "$app" 2>/dev/null | awk '
+# The first of each, as later ones are the factory version of an updated system app
+function get(k) { if (!(k in v) && index($0, k "=") == 1) v[k] = substr($0, length(k) + 2) }
+{ sub(/^ +/, ""); get("versionName"); get("versionCode"); get("lastUpdateTime"); get("firstInstallTime")
+  get("installerPackageName"); get("pkgFlags") }
+/^\*\*\* SERVICE .+ DUMP TIMEOUT \([0-9]+m?s\) EXPIRED \*\*\*$/ { late = 1 } # The whole line dumpsys writes
+/^User 0: / && on == "" { on = $0; sub(/.* enabled=/, "", on); sub(/ .*/, "", on) }
+END {
+  split(v["versionCode"], c, " ")
+  if (c[1] == "" || late) { print "App info: not readable"; exit 1 } # As for an app gone meanwhile, or a dump cut short
+  split(v["lastUpdateTime"], u, " "); split(v["firstInstallTime"], f, " ")
+  print "Version: " v["versionName"] " (code " c[1] ")" # A name may hold a space
+  print "Updated: " (u[1] ~ /^1970-/ ? "never (built in)" : u[1] " " u[2] " · installed " f[1])
+  i = v["installerPackageName"]; sub(/ .*/, "", i)
+  print "From: " (i == "com.android.vending" ? "Play Store" : i != "" && i != "null" ? i : \
+    v["pkgFlags"] ~ / SYSTEM / ? "built in" : "sideloaded")
+  if (on + 0 >= 2) print "State: disabled" # By the user, or until used
+}' || exit
+case $(cmd activity get-standby-bucket "$app" 2>/dev/null) in
+  5) k=exempted ;; 10) k=active ;; 20) k="working set" ;; 30) k=frequent ;; 40) k=rare ;; 45) k=restricted ;;
+  50) k=never ;; *) k=unknown ;;
+esac
+echo "Standby bucket: $k"
+a=allowed; case $(cmd appops get "$app" RUN_ANY_IN_BACKGROUND 2>/dev/null) in *": ignore"*) a="not allowed" ;; esac
+u=optimized; case $(dumpsys deviceidle whitelist 2>/dev/null) in *",$app,"*) u=unrestricted ;; esac
+echo "Background: $a · Battery: $u"
+
+## App log: The last 100 lines one app logged [app]
+# By its user id: each of its processes counts, one that has ended too, and those of apps that share the id, as far
+# back as Android's log buffers reach. Piped, not held: a busy app's log is too long for one argument.
+u=$(cmd package list packages -U "$app" 2>/dev/null |
+  awk -v p="package:$app" '$1 == p { u = $2; sub(/^uid:/, "", u); sub(/,.*/, "", u); print u; exit }')
+{ [ -n "$u" ] && logcat -d -v time --uid="$u" 2>/dev/null || echo @; } | awk '$0 == "@" { bad = 1; next }
+  !/^-+ beginning of / && NF { l[++n % 100] = $0 }
+  END {
+    if (bad) { print "App log: not readable"; exit 1 }
+    if (!n) print "App log: none"
+    for (i = n > 100 ? n - 99 : 1; i <= n; i++) print l[i % 100]
+  }'
+
+## Stop app: Force-stop one app, its media controls, alarms and jobs too, until it's opened again [app]
+cmd activity force-stop "$app"
 
 ## Clear app cache: Delete one app's cache files [storage] [app]
-pm clear --cache-only "$app"
+cmd package clear --cache-only "$app"
 
 ## Compile app: Recompile one app with its profile (speed-profile) [app]
 o=$(cmd package compile -m speed-profile -f "$app" 2>&1)
@@ -18,7 +59,7 @@ cmd appops set "$app" RUN_ANY_IN_BACKGROUND ignore
 cmd appops set "$app" RUN_ANY_IN_BACKGROUND allow
 
 ## Disable app: Turn one app off, its icon too, until it's enabled again [confirm] [app]
-pm disable-user --user 0 "$app" >/dev/null
+cmd package disable-user --user 0 "$app" >/dev/null
 
 ## Enable app: Turn a disabled app back on [app]
-pm enable --user 0 "$app" >/dev/null
+cmd package enable --user 0 "$app" >/dev/null

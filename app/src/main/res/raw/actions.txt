@@ -12,11 +12,10 @@
 # Not a force-stop, so a widget comes back at its next update.
 # Fails when either list can't be read, or an app can't be stopped.
 (w=$(dumpsys deviceidle whitelist) && p=$(cmd package list packages -3) || exit
-w=$(printf "%s\n" "$w" | sed -n "s/^user,\([^,]*\),.*/\1/p"; echo "$self")
-l=$(printf "%s\n" "$p" | cut -d: -f2 | grep -vxF "$w")
-printf "%s\n" "$l" | xargs -rn1 -P8 cmd activity stop-app || exit
-n=$(printf "%s\n" "$l" | grep -c .)
-case $n in 0) echo "No apps to stop" ;; 1) echo "Stopped 1 app" ;; *) echo "Stopped $n apps" ;; esac)
+set -- $(printf "%s\n" "$w" "user,$self," @ "$p" |
+  awk -F '[,:]' '$0 == "@" { on = 1 } !on && $1 == "user" { k[$2] } on && $1 == "package" && !($2 in k) { print $2 }')
+printf "%s\n" "$@" | xargs -rn1 -P8 cmd activity stop-app || exit
+case $# in 0) echo "No apps to stop" ;; 1) echo "Stopped 1 app" ;; *) echo "Stopped $# apps" ;; esac)
 
 ## Compact memory: Compress the system's memory to free up RAM [memory]
 cmd activity compact system
@@ -25,14 +24,14 @@ cmd activity compact system
 cmd package trim-caches 999G
 
 ## Clean up ART: Remove compiled code that no app uses anymore [storage]
-pm art cleanup
+cmd package art cleanup
 
 ## Compile apps: Recompile all apps with their profiles (speed-profile)
 # One by one: -a would also visit packages removed for this user (debloat), and fail on them.
-(l=$(pm list packages) || exit
+(l=$(cmd package list packages) || exit
 n=0; k=0; f=
-for p in $(printf "%s\n" "$l" | cut -d: -f2); do
-  n=$((n + 1))
+for p in $l; do
+  p=${p#package:} n=$((n + 1))
   [ "$(cmd package compile -m speed-profile "$p" 2>&1)" = Success ] || { k=$((k + 1)); f="$f $p"; }
 done
 [ $k = 0 ] && echo "Compiled $n packages" || { echo "Compiled $((n - k)) of $n · Failed:$f"; exit 1; })
