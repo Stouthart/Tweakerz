@@ -22,10 +22,9 @@ class DeviceTest {
     }
 
     @Test
-    fun patchDateLongOrShort() {
-        assertEquals("October 5, 2026", patchDate("2026-10-05", Locale.US, long = true))
-        assertEquals("Oct 5, 2026", patchDate("2026-10-05", Locale.US, long = false))
-        assertEquals("", patchDate("", Locale.US, long = true))
-        assertEquals("", patchDate("2026-13-05", Locale.US, long = false))
+    fun patchDateWrittenOut() {
+        assertEquals("October 5, 2026", patchDate("2026-10-05", Locale.US))
+        assertEquals("", patchDate("", Locale.US))
+        assertEquals("", patchDate("2026-13-05", Locale.US))
     }
 }

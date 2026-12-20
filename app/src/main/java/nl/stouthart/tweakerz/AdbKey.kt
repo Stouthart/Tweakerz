@@ -3,6 +3,7 @@ package nl.stouthart.tweakerz
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
+import android.util.AtomicFile
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
@@ -10,7 +11,6 @@ import java.math.BigInteger
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.security.GeneralSecurityException
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -26,6 +26,7 @@ import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.RSAKeyGenParameterSpec
 import java.security.spec.RSAPublicKeySpec
 import java.util.Base64
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -81,6 +82,8 @@ internal class AdbKey(keys: KeyPair, name: String) {
         private const val ALIAS = "adbkey"
         private const val KEY_FILE = "adbkey"
         private const val PAIRED_FILE = "paired"
+        private const val IV = 12 // AES-GCM's, in bytes, before the encrypted key
+        private const val TAG = 16 // And its tag, after it
 
         @Volatile
         private var loaded: AdbKey? = null
@@ -88,8 +91,8 @@ internal class AdbKey(keys: KeyPair, name: String) {
         /** The key, made the first time. Not on the main thread: making one takes a while. */
         @Synchronized
         fun load(context: Context): AdbKey = loaded ?: run {
-            val file = File(context.noBackupFilesDir, KEY_FILE)
-            val keys = (if (file.exists()) read(file) else null) ?: make(context, file)
+            val file = AtomicFile(File(context.noBackupFilesDir, KEY_FILE))
+            val keys = (if (file.baseFile.exists()) read(file) else null) ?: make(context, file)
             AdbKey(keys, "Tweakerz@${Build.MODEL}").also { loaded = it }
         }
 
@@ -102,29 +105,44 @@ internal class AdbKey(keys: KeyPair, name: String) {
         /** Forgets the pairing, after adbd refused the key: Settings then offers Pair again. */
         fun unpair(context: Context) = File(context.noBackupFilesDir, PAIRED_FILE).delete()
 
-        /** A new key, which no adbd knows yet. */
-        private fun make(context: Context, file: File): KeyPair {
+        /** A new key, which no adbd knows yet: written whole or not at all. */
+        private fun make(context: Context, file: AtomicFile): KeyPair {
             File(context.noBackupFilesDir, PAIRED_FILE).delete()
             val keys = KeyPairGenerator.getInstance("RSA").apply {
                 initialize(RSAKeyGenParameterSpec(2048, RSAKeyGenParameterSpec.F4))
             }.generateKeyPair()
             val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, wrapping()) }
-            file.writeBytes(cipher.iv + cipher.doFinal(keys.private.encoded))
+            val bytes = cipher.iv + cipher.doFinal(keys.private.encoded)
+            val out = file.startWrite()
+            try {
+                out.write(bytes)
+                file.finishWrite(out)
+            } catch (e: Exception) {
+                file.failWrite(out)
+                throw e
+            }
             return keys
         }
 
-        /** The stored key, or null if it doesn't decrypt, as when the keystore's AES key is gone. */
-        private fun read(file: File): KeyPair? = try {
-            val bytes = file.readBytes()
+        /**
+         * The stored key; null when there's none to read: a file too short to hold one, as one cut off mid-write, or
+         * one the keystore's AES key doesn't open, as when that key is gone and made anew. Any other failure, as a
+         * keystore that doesn't answer for a moment, throws: a new key would replace the only copy, which adbd knows.
+         */
+        private fun read(file: AtomicFile): KeyPair? {
+            val bytes = file.readFully()
+            if (bytes.size < IV + TAG) return null
             val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-                init(Cipher.DECRYPT_MODE, wrapping(), GCMParameterSpec(128, bytes, 0, 12))
+                init(Cipher.DECRYPT_MODE, wrapping(), GCMParameterSpec(TAG * 8, bytes, 0, IV))
+            }
+            val encoded = try {
+                cipher.doFinal(bytes, IV, bytes.size - IV)
+            } catch (e: AEADBadTagException) {
+                return null
             }
             val factory = KeyFactory.getInstance("RSA")
-            val private = factory.generatePrivate(PKCS8EncodedKeySpec(cipher.doFinal(bytes, 12, bytes.size - 12)))
-                as RSAPrivateCrtKey
-            KeyPair(factory.generatePublic(RSAPublicKeySpec(private.modulus, private.publicExponent)), private)
-        } catch (e: GeneralSecurityException) {
-            null
+            val private = factory.generatePrivate(PKCS8EncodedKeySpec(encoded)) as RSAPrivateCrtKey
+            return KeyPair(factory.generatePublic(RSAPublicKeySpec(private.modulus, private.publicExponent)), private)
         }
 
         /** The keystore's AES key that encrypts the adb key on disk. */

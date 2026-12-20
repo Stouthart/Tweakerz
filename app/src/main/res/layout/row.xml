@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- An action's row: its name with what it does under it, and once tapped, what it says: what it printed in gray,
-     green for good news, red for a failure. While it runs, a spinner at the end, a gap (16dp) from the card's side;
+     green for good news, red for a failure. While it runs, a spinner at the end, a gap (20dp) from the card's side;
      while picking actions for a macro, its ring or number there. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -11,7 +11,7 @@
     android:gravity="center_vertical"
     android:minHeight="64dp"
     android:orientation="horizontal"
-    android:paddingHorizontal="16dp"
+    android:paddingHorizontal="20dp"
     android:paddingVertical="10dp">
 
     <LinearLayout
@@ -32,6 +32,7 @@
             android:id="@+id/said"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
             android:layout_marginTop="6dp"
             android:fontFamily="monospace"
             android:textColor="@color/text2"

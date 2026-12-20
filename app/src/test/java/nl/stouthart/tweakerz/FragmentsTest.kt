@@ -9,6 +9,23 @@ import org.junit.Test
 
 class FragmentsTest {
     @Test
+    fun sameNameRowsDoNotShareResultsAfterReordering() {
+        val a = "## Same\necho a\n"
+        val b = "## Same\necho b\n"
+        val original = rowKeys(fragment("Actions.txt", a + b + b))
+        val reordered = rowKeys(fragment("Actions.txt", b + a + b))
+        assertEquals(3, original.toSet().size)
+        assertEquals(listOf(original[1], original[0], original[2]), reordered)
+    }
+
+    @Test
+    fun saveLimitUsesTheFinalUtf8FileSize() {
+        val exact = "\u00E9".repeat(512 * 1024)
+        assertEquals(1024 * 1024, Folder.encoded(exact)?.size)
+        assertNull(Folder.encoded("$exact\n"))
+    }
+
+    @Test
     fun actionsWithTheirTags() {
         val f = fragment("Actions", """
             # A comment, and the model line
@@ -171,5 +188,23 @@ class FragmentsTest {
         assertFalse(action.macro)
         assertNotEquals(Seen.identity(macro), Seen.identity(action)) // Approving one doesn't approve the other
         assertEquals(Seen.identity(macro), Seen.identity(fragment("2_macros.txt", text).actions.single()))
+    }
+
+    @Test
+    fun nothingRunsOutOfSight() {
+        assertEquals("a\n\nb\n\tc", visible("a\n\nb\n\tc")) // One empty line, a tab: as they are
+        assertEquals("a\n⋯ 40 empty lines\nrm x", visible("a" + "\n".repeat(41) + "rm x"))
+        assertEquals("a\n⋯ 3 empty lines\nb", visible("a\n \n\t\n  \nb")) // Blank is empty
+        assertEquals("echo hi ⋯ 300 spaces ⋯ ; rm x", visible("echo hi" + " ".repeat(300) + "; rm x"))
+        assertEquals("echo \\u202Eftp\\u202C x", visible("echo \u202Eftp\u202C x")) // Turns the text around
+        assertEquals("a\\u200Bb\\u000Dc\\u2028d\\u001B[8m", visible("a\u200Bb\rc\u2028d\u001B[8m"))
+        assertEquals("\\uE0041", visible(String(Character.toChars(0xE0041)))) // A tag character
+        assertEquals("ünïcødé ✓", visible("ünïcødé ✓"))
+    }
+
+    @Test
+    fun anActionsHashStaysAsItWas() { // Seen's FORMER holds hashes of 1.0's and 1.1's actions: made so
+        val action = fragment("1_Actions.txt", "## Stop: Reboot [confirm]\nsvc power reboot\n").actions.single()
+        assertEquals("196badd1f8e7a229369994643b1f4694999f30c846760cfa5b5cf9d4d41ed306", Seen.hash(action))
     }
 }

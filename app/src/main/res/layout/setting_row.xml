@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A setting's row: its name, and under it its namespace and value, two lines at most. -->
+<!-- A setting's row: its name, and under it its namespace and value, two lines at most. 20dp in, as every card's
+     text; 16 in the apps' popup, set where it's used there. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:clipToOutline="true"
     android:foreground="?android:attr/selectableItemBackground"
     android:gravity="center_vertical"
     android:minHeight="56dp"
     android:orientation="vertical"
-    android:paddingHorizontal="16dp"
+    android:paddingHorizontal="20dp"
     android:paddingVertical="10dp">
 
     <TextView

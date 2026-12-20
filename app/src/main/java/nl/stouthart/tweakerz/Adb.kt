@@ -11,9 +11,19 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import javax.net.ssl.SSLException
 import javax.net.ssl.SSLSocket
 
 internal const val LOCALHOST = "127.0.0.1"
+
+/**
+ * A TLS failure that is an alert against the key's certificate, as BoringSSL names one it received: adbd's refusal.
+ * adbd sends certificate_unknown (seen on Android 16 and 17); bad, unsupported, required, revoked and expired say the
+ * same, so a refusal named otherwise still has Pair come back. Any other alert, as unexpected_message, isn't one.
+ */
+private val CERTIFICATE_ALERT = Regex("""_ALERT_\w*CERTIFICATE""")
+
+internal fun refusal(e: SSLException) = e.message?.let { CERTIFICATE_ALERT.containsMatchIn(it) } == true
 
 /**
  * A connection to this device's adbd over Wireless debugging, made as adb's host side makes one (adb.cpp,
@@ -31,18 +41,22 @@ internal class Adb private constructor(private val socket: SSLSocket) : Closeabl
     /** adbd didn't let the key in: it doesn't know it, or no longer, as after the authorization timeout. */
     class Refused(cause: IOException) : IOException("adbd didn't let the key in: pair again", cause)
 
-    /** The connection went while a command ran: by the command itself, as a reboot does, or otherwise. */
-    class Dropped(cause: IOException) : IOException(cause.message ?: "The connection to adbd closed", cause)
+    /**
+     * The connection went while a command ran: by the command itself, as a reboot does, or otherwise. [out]: what it
+     * had printed until then.
+     */
+    class Dropped(cause: IOException, val out: String = "") :
+        IOException(cause.message ?: "The connection to adbd closed", cause)
 
     /**
      * Runs [command] as the shell (uid 2000), with shell protocol v2, which keeps stdout and stderr apart and brings
      * the exit code. raw: no terminal, as for `adb shell 'command' </dev/null` with its output piped: no input either,
      * so a command that reads some, as cat, ends at once.
      */
-    fun shell(command: String): Result {
+    fun shell(command: String, showTail: Boolean): Result {
         val local = nextId++
         send(output, A_OPEN, local, 0, "shell,v2,raw:$command\u0000".toByteArray())
-        val parser = ShellParser()
+        val parser = ShellParser(showTail)
         var remote = 0 // adbd's id for the stream, once it has opened it.
         while (true) {
             val packet = try {
@@ -50,7 +64,7 @@ internal class Adb private constructor(private val socket: SSLSocket) : Closeabl
             } catch (e: SocketTimeoutException) {
                 throw IOException("No word from the command for ${QUIET_MS / 60_000} minutes", e) // Not a drop
             } catch (e: IOException) {
-                throw if (remote != 0) Dropped(e) else e
+                throw if (remote != 0) Dropped(e, parser.out()) else e
             }
             if (packet.arg1 != local) continue // Not this stream's: an earlier one's last words.
             when (packet.command) {
@@ -78,13 +92,15 @@ internal class Adb private constructor(private val socket: SSLSocket) : Closeabl
 
     /**
      * Shell protocol v2 (shell_protocol.h): packets of an id byte, a 32-bit little-endian size and that many bytes,
-     * which may arrive split over writes or several to one. Of stdout and stderr each it keeps [MAX_KEPT] bytes, and
-     * says so after them when there was more: a command as dumpsys, all of it, prints tens of MB.
+     * which may arrive split over writes or several to one. Keeps a bounded prefix of each stream for parsing, or the
+     * suffix for display. The stdout prefix is also kept while displaying, for a confirm action's start notice.
      */
-    class ShellParser {
+    class ShellParser(showTail: Boolean = false) {
         private val pending = ByteArrayOutputStream()
         private val out = ByteArrayOutputStream()
         private val err = ByteArrayOutputStream()
+        private val outTail = if (showTail) OutputTail() else null
+        private val errTail = if (showTail) OutputTail() else null
         private var exit = -1
         private var outCut = false
         private var errCut = false
@@ -99,8 +115,12 @@ internal class Adb private constructor(private val socket: SSLSocket) : Closeabl
                 if (bytes.size - at - 5 < size) break
                 val start = at + 5
                 when (bytes[at].toInt()) {
-                    STDOUT -> outCut = keep(out, bytes, start, size) || outCut
-                    STDERR -> errCut = keep(err, bytes, start, size) || errCut
+                    STDOUT -> {
+                        outCut = keep(out, bytes, start, size) || outCut
+                        outTail?.append(bytes, start, size)
+                    }
+                    STDERR -> if (errTail != null) errTail.append(bytes, start, size)
+                        else errCut = keep(err, bytes, start, size) || errCut
                     EXIT -> if (size > 0) exit = bytes[start].toInt() and 0xff
                 }
                 at = start + size
@@ -119,8 +139,41 @@ internal class Adb private constructor(private val socket: SSLSocket) : Closeabl
         fun result(): Result {
             fun text(kept: ByteArrayOutputStream, cut: Boolean) =
                 kept.toString(Charsets.UTF_8) + if (cut) "\n… cut off after $MAX_KEPT_MB MB\n" else ""
-            return Result(text(out, outCut), text(err, errCut), exit, outCut || errCut)
+            return Result(outTail?.text() ?: text(out, outCut), errTail?.text() ?: text(err, errCut), exit,
+                outCut || errCut || outTail?.cut == true || errTail?.cut == true)
         }
+
+        private class OutputTail {
+            private val bytes = ByteArray(MAX_SHOWN * 4) // Room for the displayed characters even with multibyte UTF-8.
+            private var next = 0
+            private var size = 0
+            var cut = false
+                private set
+
+            fun append(data: ByteArray, offset: Int, size: Int) {
+                val kept = minOf(size, bytes.size)
+                val start = offset + size - kept
+                val toEnd = minOf(kept, bytes.size - next)
+                data.copyInto(bytes, next, start, start + toEnd)
+                data.copyInto(bytes, 0, start + toEnd, start + kept)
+                next = (next + kept) % bytes.size
+                cut = cut || size > bytes.size - this.size
+                this.size = minOf(this.size + kept, bytes.size)
+            }
+
+            fun text(): String {
+                if (!cut) return String(bytes, 0, size, Charsets.UTF_8)
+                val ordered = ByteArray(size)
+                bytes.copyInto(ordered, 0, next)
+                bytes.copyInto(ordered, size - next, 0, next)
+                var start = 0
+                while (start < size && (ordered[start].toInt() and 0xc0) == 0x80) start++
+                return "… earlier output omitted\n" + String(ordered, start, size - start, Charsets.UTF_8)
+            }
+        }
+
+        /** What the command has printed so far. */
+        fun out(): String = out.toString(Charsets.UTF_8)
 
         private companion object {
             const val STDOUT = 1
@@ -161,13 +214,15 @@ internal class Adb private constructor(private val socket: SSLSocket) : Closeabl
                 socket.enabledProtocols = arrayOf("TLSv1.3")
                 socket.startHandshake()
                 val adb = Adb(socket)
-                // adbd checks the key after the handshake: a key it doesn't know closes the connection here.
+                // adbd checks the key after the handshake, TLS 1.3's side of it done: to a key it doesn't know it sends
+                // the alert certificate_unknown, which arrives here as an SSLException that names it (BoringSSL's
+                // SSLV3_ALERT_CERTIFICATE_UNKNOWN; seen on Android 16 and 17). A connection that drops comes as a
+                // SocketException (reset) or EOFException (closed), and a TLS failure other than a certificate alert
+                // isn't the key's ([refusal]): neither is a refusal, and the pairing stays.
                 val cnxn = try {
                     receive(adb.input)
-                } catch (e: SocketTimeoutException) {
-                    throw e // adbd slow to answer: no refusal
-                } catch (e: IOException) {
-                    throw Refused(e)
+                } catch (e: SSLException) {
+                    throw if (refusal(e)) Refused(e) else e
                 }
                 if (cnxn.command != A_CNXN) throw IOException("adbd answered ${name(cnxn.command)}, not CNXN")
                 socket.soTimeout = QUIET_MS

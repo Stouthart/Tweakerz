@@ -6,6 +6,9 @@ plugins {
 
 layout.buildDirectory = layout.projectDirectory.dir("build.nosync") // iCloud Drive skips .nosync names.
 
+// The release key: its keystore and passwords in this file beside the project, kept out of git.
+val keystore: File = rootProject.file("keystore.properties")
+
 android {
     namespace = "nl.stouthart.tweakerz"
     compileSdk = 37
@@ -14,17 +17,14 @@ android {
         applicationId = "nl.stouthart.tweakerz"
         minSdk = 36 // Android 16, as the Astra; the Galaxy and the Legion run 17.
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     buildFeatures {
         buildConfig = true // BuildConfig.VERSION_NAME, for Settings' last line
     }
 
-    // The release key: its keystore and passwords in keystore.properties beside the project, kept out of git. Without
-    // that file, as on another machine, the debug key signs.
-    val keystore = rootProject.file("keystore.properties")
     signingConfigs {
         if (keystore.exists()) {
             val k = Properties().apply { keystore.inputStream().use { load(it) } }
@@ -42,7 +42,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs.getByName(if (keystore.exists()) "release" else "debug")
+            signingConfig = if (keystore.exists()) signingConfigs.getByName("release") else null // See the foot
         }
     }
 
@@ -65,3 +65,9 @@ dependencies {
 
 // The tests read the built-in fragments in res/raw: a change to one has them run again.
 tasks.withType<Test>().configureEach { inputs.dir("src/main/res/raw") }
+
+// No release without the release key, as on another machine: one signed with the debug key would pass for one.
+tasks.matching { it.name == "packageRelease" || it.name == "packageReleaseBundle" }.configureEach {
+    val key = keystore
+    doFirst { if (!key.exists()) throw GradleException("No ${key.name}: a release needs the release key") }
+}

@@ -8,6 +8,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -91,6 +92,35 @@ class AdbTest {
     }
 
     @Test
+    fun displayedOutputKeepsTheEndOfBothStreamsPast4MB() {
+        val parser = Adb.ShellParser(showTail = true)
+        parser.feed(shellPacket(1, "begun\n".toByteArray()))
+        val chunk = ByteArray(1024 * 1024) { 'x'.code.toByte() }
+        repeat(5) {
+            parser.feed(shellPacket(1, chunk))
+            parser.feed(shellPacket(2, chunk))
+        }
+        parser.feed(shellPacket(1, "\nlast output\n".toByteArray()) +
+            shellPacket(2, "\nlast error\n".toByteArray()) + shellPacket(3, byteArrayOf(42)))
+        val result = parser.result()
+        assertTrue(tail(printed(result.out)).endsWith("last output"))
+        assertTrue(tail(printed(result.err)).endsWith("last error"))
+        assertTrue(parser.out().startsWith("begun\n"))
+        assertTrue(result.cut)
+        assertEquals(42, result.exit)
+    }
+
+    @Test
+    fun displayedTailStartsAtAWholeUtf8Character() {
+        val parser = Adb.ShellParser(showTail = true)
+        val text = "\u20AC".repeat(90_000) + " end\n"
+        parser.feed(shellPacket(1, text.toByteArray()))
+        val result = parser.result()
+        assertTrue(result.cut)
+        assertTrue(text.endsWith(result.out.substringAfter('\n')))
+    }
+
+    @Test
     fun aNegativeShellSizeIsAnError() {
         val bad = ByteBuffer.allocate(5).order(ByteOrder.LITTLE_ENDIAN).put(1.toByte()).putInt(-1).array()
         assertThrows(IOException::class.java) { Adb.ShellParser().feed(bad) }
@@ -99,5 +129,30 @@ class AdbTest {
     @Test
     fun aDropSaysSomething() { // EOF has no message of its own: the app would show a class name.
         assertEquals("The connection to adbd closed", Adb.Dropped(EOFException()).message)
+    }
+
+    @Test
+    fun aDropKeepsWhatWasPrinted() { // What a confirm action said before the connection went
+        val parser = Adb.ShellParser()
+        parser.feed(shellPacket(1, "begun\n".toByteArray()) + shellPacket(1, "par".toByteArray()).copyOf(7))
+        assertEquals("begun\n", parser.out())
+        assertEquals("begun\n", Adb.Dropped(EOFException(), parser.out()).out)
+    }
+
+    @Test
+    fun onlyACertificateAlertIsARefusal() {
+        // As Android 16 and 17 gave it, for a key adbd doesn't know.
+        assertTrue(refusal(javax.net.ssl.SSLProtocolException("Read error: ssl=0xb4000073a6408918: Failure in SSL " +
+            "library, usually a protocol error\nerror:10000416:SSL routines:OPENSSL_internal:" +
+            "SSLV3_ALERT_CERTIFICATE_UNKNOWN (external/boringssl/src/ssl/tls_record.cc:491 0xb4000072f641d720:0x00000003)")))
+        assertTrue(refusal(javax.net.ssl.SSLProtocolException("error:10000412:SSL routines:OPENSSL_internal:" +
+            "SSLV3_ALERT_BAD_CERTIFICATE")))
+        // Another alert isn't about the key: the pairing stays.
+        assertFalse(refusal(javax.net.ssl.SSLProtocolException("error:1000040a:SSL routines:OPENSSL_internal:" +
+            "SSLV3_ALERT_UNEXPECTED_MESSAGE")))
+        assertFalse(refusal(javax.net.ssl.SSLProtocolException("error:10000410:SSL routines:OPENSSL_internal:" +
+            "SSLV3_ALERT_HANDSHAKE_FAILURE")))
+        assertFalse(refusal(javax.net.ssl.SSLException("Read error: ssl=0x1: I/O error during system call, Broken pipe")))
+        assertFalse(refusal(javax.net.ssl.SSLException(null as String?)))
     }
 }

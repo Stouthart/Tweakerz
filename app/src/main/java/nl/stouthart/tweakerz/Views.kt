@@ -50,11 +50,11 @@ fun EditText.changed(f: (String) -> Unit) = addTextChangedListener(object : Text
 /**
  * [clear], the box's ✕ (style Clear), over its end: shown while it holds text; a tap empties it, and it keeps the
  * focus. Its glyph ends where the text did, as far in as the text starts, and sits on the text's line, where the box
- * puts it once laid out: not the box's middle, which a device's style of box (One UI's) has lower. The text stops
- * short of it.
+ * puts it once laid out: not the box's middle, which a box (Field) has lower, with more room under its text than
+ * over it. The text stops short of it.
  */
 fun EditText.clearedBy(clear: View) {
-    val end = paddingEnd // The box's own, by its background
+    val end = paddingEnd // The box's own, by its style (Field)
     val glyph = clear.layoutParams.width - clear.paddingStart - clear.paddingEnd
     setPaddingRelative(paddingStart, paddingTop, end + glyph + clear.paddingStart, paddingBottom)
     val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL

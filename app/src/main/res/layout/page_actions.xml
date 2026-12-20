@@ -20,10 +20,12 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- The device's name in blue, how long it has been up at the end of that line, and under it in gray its
-                 model, chip and address on Wi-Fi, and its Android: the version, its name and the security update. Then
-                 each gauge: its name, what is free of how much at the end of that line, and the bar 10dp under it,
-                 filled as far as is in use. -->
+            <!-- The device's name in blue, as large as a gauge's name, how long it has been up at the end of that line,
+                 and under it in a smaller gray its model, chip and address on Wi-Fi, and its Android: the version, its
+                 name and the security update. Then each gauge: its name, what is free of how much at the end of that
+                 line in the same smaller gray, and the bar 6dp under it, as a box's line under its text, filled as far
+                 as is in use. A card as any: 20dp in from each edge, and 20dp between its parts (the name with its two
+                 lines, each gauge); the lines 2dp under the name, as a line under a line. -->
             <LinearLayout style="@style/Card">
 
                 <LinearLayout
@@ -33,7 +35,8 @@
 
                     <TextView
                         android:id="@+id/device_name"
-                        style="@style/Title"
+                        style="@style/Label"
+                        android:accessibilityHeading="true"
                         android:textColor="@color/accent_text"
                         android:layout_width="0dp"
                         android:layout_weight="1"
@@ -42,19 +45,19 @@
 
                     <TextView
                         android:id="@+id/device_up"
-                        style="@style/Note"
+                        style="@style/Note.Small"
                         android:layout_width="wrap_content"
                         android:layout_marginStart="16dp" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/device_system"
-                    style="@style/Note"
+                    style="@style/Note.Small"
                     android:layout_marginTop="2dp" />
 
                 <TextView
                     android:id="@+id/device_android"
-                    style="@style/Note"
+                    style="@style/Note.Small"
                     android:layout_marginTop="2dp" />
 
                 <LinearLayout
@@ -70,7 +73,7 @@
 
                     <TextView
                         android:id="@+id/memory_text"
-                        style="@style/Note"
+                        style="@style/Note.Small"
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:gravity="end" />
@@ -80,7 +83,7 @@
                     android:id="@+id/memory_gauge"
                     android:layout_width="match_parent"
                     android:layout_height="8dp"
-                    android:layout_marginTop="10dp" />
+                    android:layout_marginTop="6dp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -95,7 +98,7 @@
 
                     <TextView
                         android:id="@+id/storage_text"
-                        style="@style/Note"
+                        style="@style/Note.Small"
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:gravity="end" />
@@ -105,7 +108,7 @@
                     android:id="@+id/storage_gauge"
                     android:layout_width="match_parent"
                     android:layout_height="8dp"
-                    android:layout_marginTop="10dp" />
+                    android:layout_marginTop="6dp" />
             </LinearLayout>
 
             <!-- Each fragment's card: its head (section.xml), and when open its rows (row.xml), a line of the page's

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A box's line (Field): gray, 1dp, and the accent's 2dp while the box has the focus or a press, from side to side
+     at its foot, 6dp under the text (Field's padding), as a gauge under its name; the 2dp one a dp lower. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+        <layer-list>
+            <item
+                android:bottom="1dp"
+                android:gravity="bottom|fill_horizontal"
+                android:height="1dp">
+                <shape><solid android:color="@color/text2" /></shape>
+            </item>
+        </layer-list>
+    </item>
+    <item android:state_focused="true">
+        <layer-list>
+            <item
+                android:bottom="0dp"
+                android:gravity="bottom|fill_horizontal"
+                android:height="2dp">
+                <shape><solid android:color="@color/accent_text" /></shape>
+            </item>
+        </layer-list>
+    </item>
+    <item android:state_pressed="true">
+        <layer-list>
+            <item
+                android:bottom="0dp"
+                android:gravity="bottom|fill_horizontal"
+                android:height="2dp">
+                <shape><solid android:color="@color/accent_text" /></shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item
+                android:bottom="1dp"
+                android:gravity="bottom|fill_horizontal"
+                android:height="1dp">
+                <shape><solid android:color="@color/text2" /></shape>
+            </item>
+        </layer-list>
+    </item>
+</selector>

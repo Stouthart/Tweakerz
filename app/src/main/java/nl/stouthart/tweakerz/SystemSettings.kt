@@ -3,6 +3,7 @@ package nl.stouthart.tweakerz
 import android.content.Context
 import android.provider.Settings
 import java.io.IOException
+import java.util.Base64
 
 /**
  * A system setting: its namespace (global, secure or system), name and value, as `settings list` gives them. Or a
@@ -88,6 +89,27 @@ internal object SystemSettings {
 
 /** A change made in a list, to Undo: the setting or property [key] in [ns], and what it was [then]; null for none. */
 internal data class Change(val ns: String, val key: String, val then: String?)
+
+/** [changes] as one line of text to keep, each field in base64: a value may hold anything, and prefs are XML. */
+internal fun kept(changes: List<Change>) = changes.joinToString(";") { change ->
+    listOfNotNull(change.ns, change.key, change.then).joinToString(",") {
+        Base64.getEncoder().encodeToString(it.toByteArray())
+    }
+}
+
+/** What [kept] made, back as changes: those it can't read left out. */
+internal fun changes(kept: String): List<Change> = kept.split(';').filter { it.isNotEmpty() }.mapNotNull { line ->
+    val fields = try {
+        line.split(',').map { String(Base64.getDecoder().decode(it)) }
+    } catch (e: IllegalArgumentException) {
+        return@mapNotNull null
+    }
+    when (fields.size) {
+        2 -> Change(fields[0], fields[1], null)
+        3 -> Change(fields[0], fields[1], fields[2])
+        else -> null
+    }
+}
 
 private val THROWN = Regex("""^[\w.$]+(?:Exception|Error): (.+)""")
 

@@ -34,15 +34,24 @@
     <string name="collapsed">Collapsed</string>
     <string name="folder_error">Couldn\'t read the fragments\' folder (%1$s)</string>
     <string name="no_actions">No actions for this device in the fragments\' folder</string>
+    <string name="too_big">Left out, over 1 MB: %1$s</string>
+    <string name="save_too_big">Not saved: %1$s would be over 1 MB</string>
     <string name="pick_hint">Tap actions in the order they should run</string>
+    <!-- A row while picking, for TalkBack: its place in the macro, or none; and what its long press does. -->
+    <string name="picked_as">Step %1$d</string>
+    <string name="not_picked">Not picked</string>
+    <string name="edit">Edit</string>
     <string name="save_macro">Save as macro</string>
     <string name="missing_step">Can\'t find the action %1$s</string>
-    <string name="twice_step">The action %1$s is in more than one file: rename one</string>
+    <string name="twice_step">More than one action is named %1$s: rename one</string>
     <string name="unseen">New in the folder, or changed outside Tweakerz: what it runs as the shell, as its file has
         it.</string>
+    <string name="unseen_edit">New in the folder, or changed outside Tweakerz. Saved, it runs without showing what it
+        runs first: a tap on it shows that, with what doesn\'t show here.</string>
 
     <!-- What an action says under its row. -->
     <string name="working">Working…</string>
+    <string name="waiting_for">Waiting for %1$s…</string>
     <string name="freed">Freed %1$d MB</string>
     <string name="nothing_freed">Nothing freed</string>
     <string name="done">Done</string>
@@ -161,4 +170,7 @@
     <string name="wireless_off">Wireless debugging is off. Turn it on in Developer options, or pair, after which
         Tweakerz switches it itself.</string>
     <string name="no_connect_service">Wireless debugging doesn\'t show on the network. Is Wi-Fi on?</string>
+    <string name="wireless_enable_failed">Couldn\'t turn on Wireless debugging. Check Developer options.</string>
+    <string name="wireless_disable_failed">Couldn\'t turn off Wireless debugging. Turn it off in Developer options.</string>
+    <string name="wireless_recovery_not_saved">Couldn\'t write to Tweakerz\'s storage. Is the device full?</string>
 </resources>

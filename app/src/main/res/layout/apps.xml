@@ -20,7 +20,8 @@
             android:autofillHints=""
             android:hint="@string/search_apps"
             android:imeOptions="actionSearch"
-            android:inputType="text|textNoSuggestions"
+            android:importantForAutofill="no"
+            android:inputType="textVisiblePassword|textNoSuggestions"
             android:textSize="15sp" />
 
         <ImageView
@@ -33,7 +34,7 @@
         android:id="@+id/apps_which"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="20dp"
         android:layout_marginEnd="14dp">
 
         <TextView
@@ -51,7 +52,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_marginStart="-16dp"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="10dp"
         android:layout_marginEnd="-2dp"
         android:divider="@android:color/transparent"
         android:dividerHeight="0dp"
@@ -60,7 +61,7 @@
     <TextView
         android:id="@+id/apps_note"
         style="@style/PopupText"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="6dp"
         android:visibility="gone" />
 
     <LinearLayout style="@style/PopupButtons">

@@ -96,4 +96,13 @@ class SystemSettingsTest {
         assertEquals("settings: not found", reason("\n settings: not found\nmore\n"))
         assertNull(reason(" \n"))
     }
+
+    @Test
+    fun undosKeptAndReadBack() {
+        val changes = listOf(Change("global", "wifi_on", "1"), Change("secure", "new_key", null),
+            Change("system", "odd", "a,b;c\nd=é"), Change(PROPERTY, "debug.x", ""))
+        assertEquals(changes, changes(kept(changes)))
+        assertEquals(emptyList<Change>(), changes(""))
+        assertEquals(listOf(Change("global", "a", null)), changes("Z2xvYmFs,YQ==;!!;eA==")) // Unreadable ones go
+    }
 }

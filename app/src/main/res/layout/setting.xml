@@ -18,7 +18,7 @@
             android:id="@+id/set_ns"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="20dp"
             android:layout_marginEnd="14dp"
             android:visibility="gone">
 
@@ -39,13 +39,14 @@
             android:id="@+id/set_value"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="20dp"
             android:layout_marginEnd="14dp"
             android:autofillHints=""
             android:fontFamily="monospace"
             android:hint="@string/value_hint"
             android:imeOptions="actionDone"
-            android:inputType="text|textNoSuggestions"
+            android:importantForAutofill="no"
+            android:inputType="textVisiblePassword|textNoSuggestions"
             android:textSize="15sp" />
 
         <TextView

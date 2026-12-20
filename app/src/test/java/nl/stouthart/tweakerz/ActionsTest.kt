@@ -3,6 +3,7 @@ package nl.stouthart.tweakerz
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ActionsTest {
@@ -55,5 +56,50 @@ class ActionsTest {
         } finally {
             Locale.setDefault(was)
         }
+    }
+
+    @Test
+    fun aConfirmedStepSaysItBegan() {
+        val say = "echo '$BEGUN' >&3"
+        assertEquals("(\na\n) &&\n(\n$say\nsvc power reboot\n) &&\n(\nb\n)",
+            chained(listOf("a" to false, "svc power reboot" to true, "b" to true), whole = false))
+        assertEquals("(\n$say\na\n) &&\n(\nb\n)", chained(listOf("a" to false, "b" to false), whole = true))
+        assertEquals("(\na\n)", chained(listOf("a" to false), whole = false)) // None confirms: no word
+        assertEquals("$say\nreboot", begun("reboot"))
+    }
+
+    @Test
+    fun theBeginGetsPastTheMeasuresSilence() { // As the app sends it, in a shell here: Android's is mksh
+        val script = "exec 3>&1\n" + measure(chained(listOf("echo a" to false, "echo b" to true), false), "echo 5", 0)
+        val shell = ProcessBuilder("/bin/sh", "-c", script).start()
+        val out = shell.inputStream.bufferedReader().readText()
+        assertEquals(0, shell.waitFor())
+        assertEquals("5\n$BEGUN\n0\n5\n", out) // a and b silenced, the word not
+        assertEquals(0 to 0, freed(unbegun(out)))
+    }
+
+    @Test
+    fun longOutputShowsItsEnd() {
+        assertEquals("short", tail("short"))
+        val lines = (1..20_000).joinToString("\n") { "line $it" }
+        val shown = tail(lines)
+        assertTrue(shown.startsWith("… cut off before the last 64 KB\nline "))
+        assertTrue(shown.endsWith("line 20000"))
+        assertTrue(shown.length <= MAX_SHOWN + 40)
+        assertTrue(lines.endsWith(shown.substringAfter('\n'))) // From a line's start
+        assertTrue(shown.substringAfter('\n').length > MAX_SHOWN - "line 20000\n".length) // The first that fits
+        assertEquals("line ", shown.lines()[1].take(5))
+        val fits = "b\n".repeat(MAX_SHOWN / 2) // Starts a line right where the room starts: all of it shows
+        assertEquals("… cut off before the last 64 KB\n$fits", tail("aaaaaaaaa\n$fits"))
+        val one = "x".repeat(MAX_SHOWN + 10) // One line: cut within it
+        assertEquals(MAX_SHOWN, tail(one).substringAfter('\n').length)
+    }
+
+    @Test
+    fun exitFooterDoesNotHideALongOutputLine() {
+        val output = "x".repeat(MAX_SHOWN + 10) + " last words\nexit 7"
+        val shown = tail(output).substringAfter('\n')
+        assertEquals(MAX_SHOWN, shown.length)
+        assertTrue(shown.endsWith(" last words\nexit 7"))
     }
 }

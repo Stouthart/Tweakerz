@@ -42,8 +42,22 @@ u=$(cmd package list packages -U "$app" 2>/dev/null |
     for (i = n > 100 ? n - 99 : 1; i <= n; i++) print l[i % 100]
   }'
 
-## Stop app: Force-stop one app, its media controls, alarms and jobs too, until it's opened again [app]
-cmd activity force-stop "$app"
+## Stop app: Force-stop one app, its media controls, alarms and jobs too, until it's opened again, and clear it from Recents [app]
+# Its cards in Recents go as a swipe there does, as Stop apps clears them: every user's, a work profile's and Secure
+# Folder's too, as force-stop stops them all. A card that went meanwhile doesn't count.
+(cmd activity force-stop "$app" || exit
+{ printf "%s\n" "$app" @; cmd package list packages -U "$app"; echo @; dumpsys activity recents; } |
+  awk -F '[:, ]+' '
+  $0 == "@" { s++; next }
+  s == 0 { k[$0]; next }
+  s == 1 { if ($2 in k) for (i = 4; i <= NF; i++) u[$i]; next }
+  /^  [*] Recent #/ { t = $0; sub(/.*Task[{][^ ]* #/, "", t); sub(/ .*/, "", t) }
+  t != "" && match($0, /effectiveUid=u[0-9]+a[0-9]+/) {
+    split(substr($0, RSTART + 14, RLENGTH - 14), n, "a")
+    id = n[1] * 100000 + 10000 + n[2]
+    if (id in u) print t
+    t = "" }' |
+  xargs -rn1 cmd activity stack remove >/dev/null 2>&1 || :)
 
 ## Clear app cache: Delete one app's cache files [storage] [app]
 cmd package clear --cache-only "$app"

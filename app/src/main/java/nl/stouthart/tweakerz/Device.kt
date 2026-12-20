@@ -22,13 +22,9 @@ internal fun uptime(seconds: Long): String {
 internal fun codename(known: String) =
     known.substringAfterLast(',').trim().replace(Regex("(?<=[a-z])(?=[A-Z])"), " ")
 
-/**
- * The security update [date], 2026-10-05, as "October 5, 2026" in [locale], or not [long] as "Oct 5, 2026", so
- * Android's line is less likely to wrap on a phone's card; "" for what isn't a date.
- */
-internal fun patchDate(date: String, locale: Locale, long: Boolean): String = try {
-    val style = if (long) FormatStyle.LONG else FormatStyle.MEDIUM
-    LocalDate.parse(date).format(DateTimeFormatter.ofLocalizedDate(style).withLocale(locale))
+/** The security update [date], 2026-10-05, as "October 5, 2026" in [locale]; "" for what isn't a date. */
+internal fun patchDate(date: String, locale: Locale): String = try {
+    LocalDate.parse(date).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))
 } catch (e: DateTimeParseException) {
     ""
 }

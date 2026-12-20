@@ -11,6 +11,18 @@
         <item name="android:fontFamily">roboto</item>
         <item name="android:windowLightStatusBar">@bool/light_bars</item>
         <item name="android:windowLightNavigationBar">@bool/light_bars</item>
+        <item name="android:editTextStyle">@style/Field</item>
+    </style>
+
+    <!-- Every box: Android's own (Material's, not a device's theme's: the same on each device), its text on the
+         column of what's around it, and its line 6dp under the text, as a gauge under its name (field.xml), at its
+         foot: no room of its own around them, so the spaces around a box are the card's, as around a gauge. -->
+    <style name="Field" parent="@android:style/Widget.Material.EditText">
+        <item name="android:background">@drawable/field</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:paddingEnd">0dp</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingTop">0dp</item>
     </style>
 
     <style name="Card">
@@ -42,7 +54,7 @@
         <item name="android:textSize">20sp</item>
     </style>
 
-    <!-- A setting's name on a card, and a gauge's. -->
+    <!-- A setting's name on a card, and a gauge's; the device's name, a fragment's title, and the editor's labels. -->
     <style name="Label">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
@@ -52,12 +64,17 @@
         <item name="android:textSize">16sp</item>
     </style>
 
-    <!-- What a card says under a setting, or beside a gauge's name: gray, 15sp. -->
+    <!-- What a card says under a setting: gray, 15sp. -->
     <style name="Note">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:textColor">@color/text2</item>
         <item name="android:textSize">15sp</item>
+    </style>
+
+    <!-- The same at 14sp: the device card's lines and what its gauges say, and a fragment's count beside its title. -->
+    <style name="Note.Small">
+        <item name="android:textSize">14sp</item>
     </style>
 
     <!-- A choice in a row of them (Choices): its name over the row's track, or over the pill when chosen. -->
@@ -68,6 +85,7 @@
         <item name="android:foreground">@drawable/press</item>
         <item name="android:gravity">center</item>
         <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item> <!-- What doesn't fit at the smallest size fit() gives it. -->
         <item name="android:paddingHorizontal">6dp</item>
         <item name="android:textColor">@color/text</item>
         <item name="android:textSize">14sp</item>
@@ -170,6 +188,8 @@
         <item name="android:fontFamily">roboto</item>
         <item name="android:textFontWeight">500</item>
         <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item> <!-- Its 40dp hold one line: at a large font size the word is cut short. -->
+        <item name="android:ellipsize">end</item>
         <item name="android:textColor">@color/text</item>
         <item name="android:textSize">15sp</item>
     </style>
@@ -186,8 +206,8 @@
     </style>
 
     <!-- A box's ✕, a gray 20dp disc at its end: shown while the box holds text (clearedBy, which leaves it room and
-         lines it up with the text). Its 40dp count as 20 in the box's frame: a lower box, as One UI's of 29dp, keeps
-         its height when it shows, and what's under it its place; the frame lets it draw past its edges. -->
+         lines it up with the text). Its 40dp count as 20 in the box's frame, so a box keeps its height when it shows,
+         and what's under it its place; the frame lets it draw past its edges. -->
     <style name="Clear" parent="Icon.Flat">
         <item name="android:layout_gravity">end|center_vertical</item>
         <!-- Each on its own: a negative layout_marginVertical reads as none. -->
@@ -210,6 +230,8 @@
         <item name="android:fontFamily">roboto</item>
         <item name="android:textFontWeight">500</item>
         <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item> <!-- Its 40dp hold one line: at a large font size the word is cut short. -->
+        <item name="android:ellipsize">end</item>
         <item name="android:textColor">@color/on_accent</item>
         <item name="android:textSize">15sp</item>
     </style>

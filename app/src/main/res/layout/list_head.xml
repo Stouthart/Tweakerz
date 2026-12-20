@@ -9,6 +9,8 @@
     android:paddingTop="16dp"
     android:paddingBottom="16dp">
 
+    <!-- A card as any, 20dp in from each edge; the box's text and line on that column, and 20dp
+         between its parts, as on Actions' first card; the count 16dp after them, as a note after choices. -->
     <LinearLayout style="@style/Card">
 
         <FrameLayout
@@ -23,7 +25,8 @@
                 android:autofillHints=""
                 android:hint="@string/search_hint"
                 android:imeOptions="actionSearch"
-                android:inputType="text|textNoSuggestions"
+                android:importantForAutofill="no"
+                android:inputType="textVisiblePassword|textNoSuggestions"
                 android:textSize="15sp" />
 
             <ImageView
@@ -36,7 +39,7 @@
             android:id="@+id/namespace"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp">
+            android:layout_marginTop="20dp">
 
             <TextView
                 style="@style/Segment"

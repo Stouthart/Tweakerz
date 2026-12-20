@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
@@ -22,11 +23,15 @@ import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.text.method.ScrollingMovementMethod
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams
 import android.view.ViewGroup.MarginLayoutParams
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.BaseAdapter
@@ -113,19 +118,16 @@ class MainActivity : Activity() {
     private val reader = Executors.newSingleThreadExecutor()
 
     /** The fragments' files as shown, name and text, and why there are none; null before the first read. */
-    private var shown: Pair<List<Pair<String, String>>, String?>? = null
+    private var loaded: Pair<List<Pair<String, String>>, String?>? = null // Only the reader accesses this.
 
-    /** A read that came while an action ran: shown when it's done, as its row would go. */
-    private var pending: Pair<List<Pair<String, String>>, String?>? = null
+    /** The rows by their [Row.key]: the row of the [job] that runs, and of what it said, as the cards are made anew. */
+    private val keyed = HashMap<RowKey, Row>()
 
     /** The storage's size as sold, as Settings gives it: read once, off the main thread. 0 until then. */
     private var storageTotal = 0L
 
     /** Android's name, as "Cinnamon Bun": read once with the storage's size; "" until then, or where it can't be. */
     private var codename = ""
-
-    /** The row whose action runs, if one does: one at a time. */
-    private var running: Row? = null
 
     /** The gauges, read anew while they're in sight. */
     private val tick = object : Runnable {
@@ -159,6 +161,13 @@ class MainActivity : Activity() {
         memoryGauge = find(R.id.memory_gauge)
         storageText = find(R.id.storage_text)
         storageGauge = find(R.id.storage_gauge)
+        job?.screen = this // Made anew while an action runs: it ends here
+        if (!undosRead) {
+            undosRead = true
+            val kept = getSharedPreferences(UNDO, MODE_PRIVATE)
+            settingUndos += changes(kept.getString(UNDO_SETTINGS, null).orEmpty())
+            propertyUndos += changes(kept.getString(UNDO_PROPERTIES, null).orEmpty())
+        }
         system = Listing(R.id.system_list, properties = false, settingUndos)
         properties = Listing(R.id.properties_list, properties = true, propertyUndos)
         find<View>(R.id.undo).setOnClickListener { listing(tabs.chosen)?.undo() }
@@ -178,6 +187,13 @@ class MainActivity : Activity() {
         commands()
         settingsCards()
         if (savedInstanceState?.getBoolean(KEY_SETTINGS) == true) settings(true)
+        thread {
+            try {
+                Wireless.recover(applicationContext)
+            } catch (_: IOException) {
+                // Its mark stays: the next action tries again first, and says why on its row when it can't.
+            }
+        }
         thread {
             val name = codename(getprop("ro.build.version.known_codenames"))
             val total = try {
@@ -209,6 +225,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         reader.shutdown()
+        job?.let { if (it.screen === this) it.screen = null }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -354,17 +371,16 @@ class MainActivity : Activity() {
 
     /**
      * Turned, or resized beside another app: the screen stays as it is, a run, an open card and the settings read
-     * kept, rather than made anew. Only the head and Android's line change with the width.
+     * kept, rather than made anew. Only the head changes with the width.
      */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         trail()
-        androidLine()
     }
 
     /**
      * This device on Actions' first card: its name, its model where the name isn't that, its chip and address on Wi-Fi;
-     * Android's version, name and security update. How long it has been up comes with the gauges.
+     * Android's version, name and security update, its date written out. How long it has been up comes with the gauges.
      */
     private fun device() {
         val name = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
@@ -372,19 +388,10 @@ class MainActivity : Activity() {
         find<TextView>(R.id.device_system).text =
             listOf(Build.MODEL.takeIf { it != name }, Build.SOC_MODEL.takeIf { it != Build.UNKNOWN }, wifiAddress())
                 .filterNot { it.isNullOrEmpty() }.joinToString(" · ")
-        androidLine()
-        gauges()
-    }
-
-    /**
-     * Android's version, its name and the security update: the date written out from [BRAND_DP] on, where a tab's
-     * head names its page too, short below that, as on a phone, so the line is less likely to wrap on the card.
-     */
-    private fun androidLine() {
-        val long = resources.configuration.screenWidthDp >= BRAND_DP
         find<TextView>(R.id.device_android).text = listOf(getString(R.string.android_version, Build.VERSION.RELEASE),
-            codename, patchDate(Build.VERSION.SECURITY_PATCH, resources.configuration.locales[0], long))
+            codename, patchDate(Build.VERSION.SECURITY_PATCH, resources.configuration.locales[0]))
             .filter { it.isNotEmpty() }.joinToString(" · ")
+        gauges()
     }
 
     /**
@@ -408,8 +415,11 @@ class MainActivity : Activity() {
     /** Every action's row, the macros' too. */
     private val allRows get() = pickable.map { it.first } + unpickable
 
-    /** An action's row, and what it says under its name: one row says something at a time, the latest. */
-    private inner class Row(val view: View) {
+    /**
+     * An action's row, and what it says under its name: one row says something at a time, the latest. [key] finds it
+     * again once the cards are made anew.
+     */
+    private inner class Row(val view: View, val key: RowKey) {
         private val said: TextView = view.findViewById(R.id.said)
         private val spinner: ProgressBar = view.findViewById(R.id.spinner)
         private val order: TextView = view.findViewById(R.id.order)
@@ -436,9 +446,14 @@ class MainActivity : Activity() {
             spinner.shown = false
         }
 
-        /** While picking: a ring, or its [place] in the macro from 1; null when not picking. */
+        /** While picking: a ring, or its [place] in the macro from 1; null when not picking. TalkBack says which. */
         fun mark(place: Int?) {
             order.shown = place != null
+            view.stateDescription = when {
+                place == null -> null
+                place > 0 -> getString(R.string.picked_as, place)
+                else -> getString(R.string.not_picked)
+            }
             if (place == null) return
             order.text = if (place > 0) "$place" else ""
             order.setBackgroundResource(if (place > 0) R.drawable.pick_on else R.drawable.pick_off)
@@ -446,22 +461,52 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Rows in [list] for [items], name and what it does, under a card's head: the last with the card's bottom corners,
+     * Rows in [list] for [fragment], name and what it does, under a card's head: the last with the card's bottom corners,
      * a line of the page's ground above each.
      */
-    private fun rows(list: LinearLayout, items: List<Pair<String, String>>): List<Row> {
-        val gap = resources.displayMetrics.density.toInt().coerceAtLeast(1)
-        return items.mapIndexed { i, (title, about) ->
+    private fun rows(list: LinearLayout, fragment: Fragment): List<Row> {
+        val gap = (resources.displayMetrics.density + 0.5f).toInt() // 1dp, as the lists' lines round it
+        val keys = rowKeys(fragment)
+        return fragment.actions.mapIndexed { i, action ->
             val view = layoutInflater.inflate(R.layout.row, list, false)
-            view.setBackgroundResource(if (i == items.lastIndex) R.drawable.list_last else R.drawable.list_mid)
+            view.setBackgroundResource(if (i == fragment.actions.lastIndex) R.drawable.list_last else R.drawable.list_mid)
             (view.layoutParams as MarginLayoutParams).topMargin = gap
-            view.findViewById<TextView>(R.id.title).text = title
+            view.findViewById<TextView>(R.id.title).text = action.name
             view.findViewById<TextView>(R.id.meta).apply {
-                text = about
-                shown = about.isNotEmpty()
+                text = action.about
+                shown = action.about.isNotEmpty()
             }
             list.addView(view)
-            Row(view)
+            Row(view, keys[i]).also { keyed[it.key] = it }
+        }
+    }
+
+    /** A row's long press, for TalkBack: "Edit", not just "long press". */
+    private val editLabel = object : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.addAction(AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, getString(R.string.edit)))
+        }
+    }
+
+    /**
+     * A row's labels at one size: the largest, from 14 sp down to 11, at which the longest fits its share of the row,
+     * as a large font size would cut them short (past 11 sp, an ellipsis does).
+     */
+    private fun fit(row: Choices) {
+        val choices = Array(row.childCount) { row.getChildAt(it) as TextView }
+        choices[0].addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ ->
+            if (r - l == or - ol) return@addOnLayoutChangeListener // Only on a new width.
+            val t = v as TextView
+            val room = t.width - t.paddingLeft - t.paddingRight
+            val paint = Paint(t.paint)
+            var sp = 14f
+            while (sp > 11f) {
+                paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+                if (choices.all { paint.measureText(it.text.toString()) <= room }) break
+                sp -= 0.5f
+            }
+            t.post { for (c in choices) c.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp) } // Not inside the layout pass.
         }
     }
 
@@ -469,14 +514,21 @@ class MainActivity : Activity() {
     private fun load() = reader.execute {
         val tree = Folder.get(this)
         val read = try {
-            (if (tree == null) Folder.starters(this) else Folder.read(this, tree)) to null
+            if (tree == null) Folder.starters(this) to null
+            else Folder.read(this, tree).let { (files, big) ->
+                files to big.takeIf { it.isNotEmpty() }?.let { getString(R.string.too_big, it.joinToString(", ")) }
+            }
         } catch (e: Exception) { // The provider's: access gone, folder gone, and more
-            emptyList<Pair<String, String>>() to (e.message ?: e.toString())
+            emptyList<Pair<String, String>>() to getString(R.string.folder_error, e.message ?: e.toString())
         }
+        if (read == loaded) return@execute
+        val (files, error) = read
+        val applicable = files.map { (name, text) -> fragment(name, text) }
+            .filter { it.isFor(Build.MODEL) && it.actions.isNotEmpty() }
+        loaded = read
         runOnUiThread {
             if (isDestroyed) return@runOnUiThread
-            // While an action runs, the latest read waits: none, when the files are back as shown.
-            if (running != null) pending = read.takeIf { it != shown } else if (read != shown) fragments(read)
+            fragments(applicable, error)
         }
     }
 
@@ -487,15 +539,12 @@ class MainActivity : Activity() {
      * Each fragment for this device: a card with its title, which opens to its actions as rows and closes again; or
      * why there are none.
      */
-    private fun fragments(read: Pair<List<Pair<String, String>>, String?>) {
-        shown = read
-        val (files, error) = read
+    private fun fragments(fragments: List<Fragment>, error: String?) {
         val list = find<LinearLayout>(R.id.fragments)
         list.removeAllViews()
-        val fragments = files.map { (name, text) -> fragment(name, text) }
-            .filter { it.isFor(Build.MODEL) && it.actions.isNotEmpty() }
         pickable.clear()
         unpickable.clear()
+        keyed.clear()
         val actions = fragments.filter { !it.macros }.flatMap { it.actions }
         byName = actions.associateBy { it.name }
         twice = actions.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
@@ -505,6 +554,8 @@ class MainActivity : Activity() {
         for ((index, fragment) in fragments.withIndex()) {
             val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             list.addView(card, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                // 8dp between the fragments' cards, one block, as Courant's folders on its Feeds page; the block
+                // stands the cards' 16dp from the device card (page_actions.xml)
                 if (index > 0) topMargin = (8 * resources.displayMetrics.density).toInt()
             })
             val head = layoutInflater.inflate(R.layout.section, card, false)
@@ -540,13 +591,14 @@ class MainActivity : Activity() {
                 if (on) scroll = into(card) { scroll === it }.also { card.layoutTransition.addTransitionListener(it) }
                 sections.edit().putString(KEY_OPEN, if (on) fragment.title else "").apply()
             }
-            val rows = rows(body, fragment.actions.map { it.name to it.about })
+            val rows = rows(body, fragment)
             for ((row, action) in rows.zip(fragment.actions)) {
                 row.view.setOnClickListener { if (fragment.macros) tapMacro(row, action) else tap(row, action) }
                 row.view.setOnLongClickListener {
                     edit(row, fragment.file, action, fragment.macros)
                     true
                 }
+                row.view.accessibilityDelegate = editLabel
                 if (fragment.macros) unpickable += row else pickable += row to action.name
             }
             card.layoutTransition = LayoutTransition().apply {
@@ -558,9 +610,18 @@ class MainActivity : Activity() {
         }
         picked.retainAll(byName.keys) // Gone from the files meanwhile
         marks()
+        job?.let { keyed[it.key]?.busy() } // Its row made anew
+        unsaid?.let { (key, text, kind) -> // What an action said as the screen was made anew, on its row now
+            unsaid = null
+            keyed[key]?.let { row ->
+                row.say(text, kind)
+                reveal(row)
+            }
+        }
         val note = find<TextView>(R.id.fragments_note)
         find<View>(R.id.fragments_empty).shown = error != null || fragments.isEmpty()
-        if (error != null) note(note, getString(R.string.folder_error, error), R.color.warning)
+        find<View>(R.id.fragments_choose).shown = fragments.isEmpty() // Under the cards: a file left out, said only
+        if (error != null) note(note, error, R.color.warning)
         else if (fragments.isEmpty()) note(note, getString(R.string.no_actions), R.color.text2)
     }
 
@@ -586,29 +647,40 @@ class MainActivity : Activity() {
         }
 
     /**
+     * Scrolls [row] into view once it says what came of its action, laid out: all of it, clear of the head, with the
+     * margin below it; one taller than the screen from its top, its name under the head, as a long check's. None when
+     * it's in view already, or its card closed meanwhile.
+     */
+    private fun reveal(row: Row) = row.view.post { // After the layout its new text asked for
+        if (!row.view.isShown) return@post
+        val gap = (16 * resources.displayMetrics.density).toInt()
+        row.view.requestRectangleOnScreen(Rect(0, -pages[0].paddingTop, row.view.width, row.view.height + gap), false)
+    }
+
+    /**
      * A tap on [row], [action]'s: [go] when nothing else runs and Tweakerz is paired; for one that asks for an [app],
      * with the one chosen in the popup for it; for a [confirm] one, once Run in the popup that asks first is tapped.
      * Of what it runs, the [unseen] actions, new or changed outside Tweakerz, show themselves in that popup first.
      */
     private fun tapped(row: Row, action: Action, confirm: Boolean, app: Boolean, unseen: List<Action>,
         go: (App?) -> Unit) {
-        if (running != null) return
+        if (job != null) return
         if (AdbKey.paired(this) == null) return row.say(getString(R.string.pair_first), Kind.BAD)
         fun then(chosen: App?) {
             if (!confirm && unseen.isEmpty()) {
-                if (running == null) go(chosen)
+                if (job == null) go(chosen)
                 return
             }
             val name = if (chosen == null) action.name else "${action.name}: ${chosen.label}"
             if (unseen.isEmpty()) return ask(name, action.about, getString(R.string.run)) {
-                if (running == null) go(chosen)
+                if (job == null) go(chosen)
             }
             val lines = unseen.joinToString("\n\n") { // As in their files, tags and all
                 block(it.name, it.about, it.commands, it.measure, it.confirm, it.app)
             }
-            ask(name, getString(R.string.unseen), getString(R.string.run), commands = lines) {
+            ask(name, getString(R.string.unseen), getString(R.string.run), commands = visible(lines)) {
                 Seen.add(this, unseen)
-                if (running == null) go(chosen)
+                if (job == null) go(chosen)
             }
         }
         if (app) chooseApp(::then) else then(null)
@@ -656,7 +728,7 @@ class MainActivity : Activity() {
             return marks()
         }
         tapped(row, action, action.confirm, action.app, unseen(listOf(action))) { app ->
-            start(row, app?.label) { Actions.run(this, action, app?.pkg) }
+            start(row, action.name, app?.label) { Actions.run(this, action, app?.pkg) }
         }
     }
 
@@ -665,14 +737,14 @@ class MainActivity : Activity() {
      * does, or itself. Not when a name is in more than one file: which one runs mustn't depend on the files' order.
      */
     private fun tapMacro(row: Row, macro: Action) {
-        if (picking || running != null) return
+        if (picking || job != null) return
         val names = steps(macro)
         names.firstOrNull { it !in byName }?.let { return row.say(getString(R.string.missing_step, it), Kind.BAD) }
         names.firstOrNull { it in twice }?.let { return row.say(getString(R.string.twice_step, it), Kind.BAD) }
         val steps = names.map { byName.getValue(it) }
         tapped(row, macro, macro.confirm || steps.any { it.confirm }, macro.app || steps.any { it.app },
             unseen(listOf(macro) + steps)) { app ->
-            start(row, app?.label) { Actions.macro(this, macro, steps, app?.pkg) }
+            start(row, macro.name, app?.label) { Actions.macro(this, macro, steps, app?.pkg) }
         }
     }
 
@@ -696,7 +768,10 @@ class MainActivity : Activity() {
     /** Each row's ring or number while picking, the rest dimmed; the button lit; the bar, Save once one is picked. */
     private fun marks() {
         for ((row, name) in pickable) row.mark(if (picking) picked.indexOf(name) + 1 else null)
-        for (row in unpickable) row.view.alpha = if (picking) 0.5f else 1f
+        for (row in unpickable) {
+            row.view.alpha = if (picking) 0.5f else 1f
+            row.view.isEnabled = !picking // A macro isn't one to pick: TalkBack says it's dimmed
+        }
         find<ImageView>(R.id.pick).apply {
             backgroundTintList = if (picking) ColorStateList.valueOf(getColor(R.color.chosen)) else null
             imageTintList = if (picking) ColorStateList.valueOf(getColor(R.color.accent_text)) else null
@@ -732,27 +807,34 @@ class MainActivity : Activity() {
     }
 
     /**
-     * [job] off the main thread, the row busy meanwhile; then what it said, or its error, after the name of the app it
-     * ran on, [label], if any; the gauges anew, and the fragments if they changed meanwhile.
+     * [work], action [name]'s, off the main thread, its row busy meanwhile; then what it said, or its error, after the
+     * name of the app it ran on, [label], if any, on its row as the screen now has it; the gauges anew, and what waited.
      */
-    private fun start(row: Row, label: String?, job: () -> Said) {
-        running = row
+    private fun start(row: Row, name: String, label: String?, work: () -> Said) {
+        val job = Job(row.key, name)
+        job.screen = this
+        Companion.job = job
+        unsaid = null
         row.busy()
         thread {
             val said = try {
-                job()
+                work()
             } catch (e: Exception) {
                 Said(e.message ?: e.toString(), Kind.BAD)
             }
-            runOnUiThread {
-                running = null
-                if (isDestroyed) return@runOnUiThread
-                row.say(if (label == null) said.text else "$label: ${said.text}", said.kind)
-                gauges()
-                pending?.let {
-                    pending = null
-                    if (it != shown) fragments(it)
+            main.post {
+                Companion.job = null
+                val text = if (label == null) said.text else "$label: ${said.text}"
+                val screen = job.screen
+                val row = screen?.keyed?.get(job.key)
+                if (row != null) {
+                    row.say(text, said.kind)
+                    screen.reveal(row)
+                } else { // A screen made anew that hasn't its rows yet, or none in between: said once they come
+                    unsaid = Unsaid(job.key, text, said.kind)
                 }
+                screen?.gauges()
+                for (go in job.then) go()
             }
         }
     }
@@ -786,13 +868,14 @@ class MainActivity : Activity() {
             if (AdbKey.paired(this) == null) return show(getString(R.string.pair_first), ok = false)
             run.isEnabled = false
             run.alpha = 0.5f
-            show(getString(R.string.running), ok = true)
+            show(waits(getString(R.string.running)) { if (!run.isEnabled) show(getString(R.string.running), ok = true) },
+                ok = true)
             thread {
                 val (text, ok) = try {
-                    val result = Wireless.run(this, line)
+                    val result = Wireless.run(this, line, showTail = true)
                     // Each on a line of its own: output without a newline at its end would run into the next.
-                    listOf(printed(result.out), printed(result.err), getString(R.string.exit_code, result.exit))
-                        .filter { it.isNotEmpty() }.joinToString("\n") to (result.exit == 0)
+                    tail(listOf(printed(result.out), printed(result.err), getString(R.string.exit_code, result.exit))
+                        .filter { it.isNotEmpty() }.joinToString("\n")) to (result.exit == 0)
                 } catch (e: Exception) {
                     (e.message ?: e.toString()) to false
                 }
@@ -829,7 +912,7 @@ class MainActivity : Activity() {
 
     /** Long-pressed: [action] of fragment file [file], a [macro] or not, in the popup, to edit or delete. */
     private fun edit(row: Row, file: String, action: Action, macro: Boolean) {
-        if (picking || running == row) return
+        if (picking || job?.key == row.key) return
         val tree = Folder.get(this) ?: return row.say(getString(R.string.needs_folder), Kind.BAD)
         editor(if (macro) Popup.EDIT_MACRO else Popup.EDIT, action, action.commands, file) { block ->
             if (!Folder.edit(this, tree, file, action, block)) return@editor getString(R.string.changed_meanwhile)
@@ -852,6 +935,7 @@ class MainActivity : Activity() {
         val measure = view.findViewById<Choices>(R.id.edit_measure)
         val confirm = view.findViewById<Choices>(R.id.edit_confirm)
         val app = view.findViewById<Choices>(R.id.edit_app)
+        for (row in listOf(measure, confirm, app)) fit(row)
         val note = view.findViewById<TextView>(R.id.edit_note)
         val delete = view.findViewById<TextView>(R.id.edit_delete)
         val save = view.findViewById<TextView>(R.id.edit_save)
@@ -870,6 +954,8 @@ class MainActivity : Activity() {
         if (action != null) {
             name.setText(action.name)
             about.setText(action.about)
+            // Saved, it no longer shows itself before it runs: a tap still does, with what doesn't show here.
+            if (!Seen.has(this, action)) note(note, getString(R.string.unseen_edit), R.color.warning)
         }
         measure.choose(when (action?.measure) {
             null -> 0
@@ -936,7 +1022,7 @@ class MainActivity : Activity() {
     private fun chooseApp(go: (App) -> Unit) {
         val view = layoutInflater.inflate(R.layout.apps, FrameLayout(this), false)
         val search = view.findViewById<EditText>(R.id.apps_search)
-        val which = view.findViewById<Choices>(R.id.apps_which)
+        val which = view.findViewById<Choices>(R.id.apps_which).also(::fit)
         val list = view.findViewById<ListView>(R.id.apps_list)
         val note = view.findViewById<TextView>(R.id.apps_note)
         view.findViewById<TextView>(R.id.popup_name).setText(R.string.choose_app)
@@ -949,7 +1035,10 @@ class MainActivity : Activity() {
             override fun getItem(position: Int) = listed[position]
             override fun getItemId(position: Int) = position.toLong()
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val row = convertView ?: layoutInflater.inflate(R.layout.setting_row, parent, false)
+                val row = convertView ?: layoutInflater.inflate(R.layout.setting_row, parent, false).apply {
+                    val sides = (16 * resources.displayMetrics.density).toInt() // The popup's column, not a card's
+                    setPadding(sides, paddingTop, sides, paddingBottom)
+                }
                 val app = listed[position]
                 row.findViewById<TextView>(R.id.key).text = app.label
                 row.findViewById<TextView>(R.id.value).text =
@@ -1000,11 +1089,15 @@ class MainActivity : Activity() {
 
     /** A popup holding [view], a card with a head (popup_head.xml), whose ✕ closes it; shown by [open]. */
     private fun popup(view: View) = Dialog(this, R.style.Ask).apply {
+        view.filterTouchesWhenObscured = true // Not a tap through another app's window over it: Run as the shell
         setContentView(view)
         view.findViewById<View>(R.id.popup_close).setOnClickListener { dismiss() }
     }
 
-    /** Shows [dialog], 482dp wide at most, or the screen's width less 64dp; the keyboard up when [typing]. */
+    /**
+     * Shows [dialog], 482dp wide at most, or the screen's width less 64dp, in the middle of the screen, or of what the
+     * keyboard leaves of it, on every device: One UI would put it at the foot. The keyboard up when [typing].
+     */
     private fun open(dialog: Dialog, typing: Boolean) {
         dialog.show()
         dialog.window?.apply {
@@ -1012,6 +1105,7 @@ class MainActivity : Activity() {
             val wide = minOf((POPUP_DP * density).toInt(), resources.displayMetrics.widthPixels -
                 (POPUP_SIDES_DP * density).toInt())
             setLayout(wide, WindowManager.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.CENTER)
             if (typing) setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         }
     }
@@ -1052,6 +1146,7 @@ class MainActivity : Activity() {
             list.adapter = rows
             list.setOnItemClickListener { _, _, position, _ -> rows.tapped(position - list.headerViewsCount) }
             namespace.shown = !properties
+            fit(namespace)
             namespace.choose(0)
             for (i in 0 until namespace.childCount) namespace.getChildAt(i).setOnClickListener {
                 if (i == namespace.chosen) return@setOnClickListener
@@ -1071,13 +1166,18 @@ class MainActivity : Activity() {
             icons() // Undo waits meanwhile
         }
 
+        /** [undos] kept beyond the app: Android may end it while you're elsewhere, trying a change out. */
+        private fun keep() = getSharedPreferences(UNDO, MODE_PRIVATE).edit()
+            .putString(if (properties) UNDO_PROPERTIES else UNDO_SETTINGS, kept(undos)).apply()
+
         /** Every setting or property, by the shell, off the main thread; then those the search and namespace pick. */
         fun read() {
             if (busy) return
             val context = this@MainActivity
             if (AdbKey.paired(context) == null) return note(countNote, getString(R.string.pair_first), R.color.warning)
             busy(true)
-            note(countNote, getString(if (properties) R.string.reading_properties else R.string.reading), R.color.text2)
+            val reading = getString(if (properties) R.string.reading_properties else R.string.reading)
+            note(countNote, waits(reading) { if (busy) note(countNote, reading, R.color.text2) }, R.color.text2)
             thread {
                 val (read, error) = try {
                     (if (properties) SystemSettings.properties(context) else SystemSettings.read(context)) to null
@@ -1162,7 +1262,7 @@ class MainActivity : Activity() {
             if (busy) return // [old] may be about to change, and Save would keep the wrong one for Undo
             val view = layoutInflater.inflate(R.layout.setting, FrameLayout(this@MainActivity), false)
             val was = view.findViewById<TextView>(R.id.set_was)
-            val where = view.findViewById<Choices>(R.id.set_ns)
+            val where = view.findViewById<Choices>(R.id.set_ns).also(::fit)
             val value = view.findViewById<EditText>(R.id.set_value)
             val note = view.findViewById<TextView>(R.id.set_note)
             val save = view.findViewById<TextView>(R.id.set_save)
@@ -1198,7 +1298,10 @@ class MainActivity : Activity() {
                         null to (e.message ?: e.toString())
                     }
                     runOnUiThread {
-                        if (change != null && change.then != text) undos += change // What Undo puts back
+                        if (change != null && change.then != text) { // What Undo puts back
+                            undos += change
+                            keep()
+                        }
                         busy(false)
                         if (isDestroyed) return@runOnUiThread
                         save.isEnabled = true
@@ -1238,7 +1341,10 @@ class MainActivity : Activity() {
                     e
                 }
                 runOnUiThread {
-                    if (error == null || error is Refused) undos.removeIf { it === step }
+                    if (error == null || error is Refused) {
+                        undos.removeIf { it === step }
+                        keep()
+                    }
                     busy(false)
                     if (isDestroyed) return@runOnUiThread
                     when (error) {
@@ -1258,12 +1364,17 @@ class MainActivity : Activity() {
 
     /** Settings: Wireless debugging Off and On, Pair; the fragments' folder; Appearance and the version. */
     private fun settingsCards() {
-        val wireless = find<Choices>(R.id.wireless)
+        val wireless = find<Choices>(R.id.wireless).also(::fit)
         for (i in 0 until wireless.childCount) wireless.getChildAt(i).setOnClickListener {
             if (!Wireless.canSwitch(this) || i == wireless.chosen) return@setOnClickListener
             wireless.choose(i, slide = true) {
-                Wireless.set(this, i == 1)
-                shellState()
+                val failed = try {
+                    Wireless.set(this, i == 1)
+                    null
+                } catch (e: IOException) {
+                    e.message
+                }
+                shellState(failed)
             }
         }
         find<View>(R.id.pair).setOnClickListener { pair() }
@@ -1271,7 +1382,7 @@ class MainActivity : Activity() {
         for (id in listOf(R.id.choose_folder, R.id.fragments_choose)) {
             find<View>(id).setOnClickListener { chooseFolder() }
         }
-        val appearance = find<Choices>(R.id.appearance)
+        val appearance = find<Choices>(R.id.appearance).also(::fit)
         appearance.choose(Appearance.get(this))
         for (i in 0 until appearance.childCount) appearance.getChildAt(i).setOnClickListener {
             if (i == appearance.chosen) return@setOnClickListener
@@ -1297,8 +1408,11 @@ class MainActivity : Activity() {
         startActivityForResult(intent, CHOOSE)
     }
 
-    /** Wireless debugging as it stands, which Tweakerz may switch once paired; and how pairing stands. */
-    private fun shellState() {
+    /**
+     * Wireless debugging as it stands, which Tweakerz may switch once paired; and how pairing stands, or why switching
+     * it just [failed].
+     */
+    private fun shellState(failed: String? = null) {
         val wireless = find<Choices>(R.id.wireless)
         val on = if (Wireless.isOn(this)) 1 else 0
         if (wireless.chosen != on) wireless.choose(on)
@@ -1312,8 +1426,8 @@ class MainActivity : Activity() {
             else -> R.string.paired_ok to R.color.text2 // As it should be: no news
         }
         find<TextView>(R.id.shell_state).apply {
-            setText(text)
-            setTextColor(getColor(color))
+            if (failed != null) this.text = failed else setText(text)
+            setTextColor(getColor(if (failed != null) R.color.warning else color))
         }
         val pair = find<View>(R.id.pair) // Not while paired: back once adbd refuses the key, or the grant is gone
         pair.isEnabled = AdbKey.paired(this) == null || !can
@@ -1332,12 +1446,46 @@ class MainActivity : Activity() {
         PairActivity.open(this)
     }
 
+    /**
+     * An action that runs: its row's [key] and its [name]; [screen], the one to show its end on, while there is one;
+     * [then], what waits for it there.
+     */
+    private class Job(val key: RowKey, val name: String) {
+        var screen: MainActivity? = null
+        val then = ArrayList<() -> Unit>()
+    }
+
+    /** What the action with row [key] said, [text] in [kind], when no screen had that row yet. */
+    private data class Unsaid(val key: RowKey, val text: String, val kind: Kind)
+
+    /**
+     * [text], what a task says it does; or, while an action runs, that it waits for it, and [then] [text] once the
+     * action is done: the shell does one thing at a time.
+     */
+    private fun waits(text: String, then: () -> Unit): String {
+        val job = job ?: return text
+        job.then += then
+        return getString(R.string.waiting_for, job.name)
+    }
+
     private companion object {
         /**
          * What Undo puts back on System and on Properties, the latest last: each a change made in the list; main thread
-         * only. Kept beyond the screen: a change of dark theme, font size or display size makes it anew.
+         * only. Kept beyond the screen, as a change of dark theme, font size or display size makes it anew; and in
+         * [UNDO], read once, beyond the app.
          */
         val settingUndos = ArrayList<Change>()
         val propertyUndos = ArrayList<Change>()
+        var undosRead = false
+        const val UNDO = "undo"
+        const val UNDO_SETTINGS = "settings"
+        const val UNDO_PROPERTIES = "properties"
+
+        /** The action that runs, if one does, one at a time: main thread only, and beyond the screen, as the undos. */
+        var job: Job? = null
+
+        /** What the last action said while the screen was made anew, until its rows come: main thread only. */
+        var unsaid: Unsaid? = null
+        val main = Handler(Looper.getMainLooper())
     }
 }

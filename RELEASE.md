@@ -1,8 +1,23 @@
-<!-- 1.1 - Copyright (C) 2026 Stouthart. All rights reserved. -->
+<!-- 1.2 - Copyright (C) 2026 Stouthart. All rights reserved. -->
 
 # Release notes
 
-Highlights per version, newest first. 1.1 is the version distributed.
+Highlights per version, newest first. 1.2 is the version distributed.
+
+## 1.2 - December 2026
+
+- **This device, quieter:** the card's name is as large as the words Memory and Storage, which keep their size; everything else on it is smaller, what's free included, so the security update's date is written out on a phone too. Its two lines sit 2dp under the name, as a line under a line; the name, Memory and Storage stand 20dp apart, as a card's parts.
+- **Stopped apps leave Recents:** **Stop apps** and **Stop app** clear the cards of the apps they stop, as a swipe there does, so what they closed shows. The apps with Unrestricted battery use, which Stop apps leaves running, keep theirs, as does Tweakerz.
+- **No word prediction:** the boxes on Commands, System and Properties, and those for an app's search and a setting's value, take what's typed letter by letter. Samsung Keyboard predicted and underlined the word in progress there, although each box asked it not to.
+- **One column:** on all four tabs every card holds its text 20dp in from its edges, the first card's box and its line, a fragment's head and rows, and the rows of System and Properties alike; a card's parts stand 20dp apart, and the cards 16dp. A box's line sits 6dp under its text, as a gauge under its name, and a box keeps no room of its own around them, in the popups too. The boxes are the same on each device. The lines between rows are as thick on Actions as on System and Properties.
+- **Popups in the middle:** on every device, One UI included, which put them at the foot. In the editor the tags stand 28dp apart, as settings do; the commands box is 15sp, as every box, and predicts nothing. A button keeps to one line, and a row of choices fits its words at a large font size, smaller down to 11sp, then cut short.
+- **Results that stay:** what an action said stays in sight when its folder changed while it ran. An action runs on, and says what came of it, when the screen is made anew, as for dark mode or another font size. Commands, System and Properties say which action they wait for, as **Waiting for Compile apps…**.
+- **Done when it's done:** a dropped connection counts as done for an action that confirms, as **Reboot**, only once it has begun. **Optimize** said **Done** when the connection dropped during Compile apps.
+- **The pairing holds:** only adbd's refusal of the key has Tweakerz forget the pairing, not a connection that drops as it starts. The adb key is made anew only when the stored one can't be read at all, and is written whole or not at all.
+- **Wireless debugging:** switched off at the next start when Tweakerz ended while a command had it on; if Android refuses, Tweakerz says so, and tries again before the next action. One that's on gets 8 seconds to show, not 3, before Tweakerz switches it off and on, which would cut a computer's session with it.
+- **Recents, every user:** **Stop apps** also clears the cards of an app that's in a work profile or Secure Folder too, which it missed; **Stop app** clears its cards there as well.
+- **Nothing out of sight:** an action new in the folder, or changed outside Tweakerz, shows two empty lines or more and a long run of spaces as a count, and a character that shows as nothing or turns the text around by its code. Its editor says it's new or changed. **Run** in a popup ignores a tap through another app's window over it.
+- **Small things:** Commands and a row show up to 64K characters from the end of what a command printed: more froze the screen. **Undo**'s steps are kept when Android ends Tweakerz in the background. A file over 1 MB in the folder is left out, and the editor won't save a change that would make a file that big. Tweakerz's own actions as 1.0 and 1.1 wrote them into a folder run at once, not as changed outside Tweakerz. TalkBack says which actions are picked for a macro, reads a result as it comes, and calls a row's long press **Edit**.
 
 ## 1.1 - December 2026
 
