@@ -1,0 +1,4 @@
+<resources>
+    <!-- From 400dp wide the five fit with 8dp, 16dp between names, as in SoPlay. -->
+    <dimen name="tab_side">8dp</dimen>
+</resources>

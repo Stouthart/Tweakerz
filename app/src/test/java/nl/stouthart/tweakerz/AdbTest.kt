@@ -127,6 +127,28 @@ class AdbTest {
     }
 
     @Test
+    fun aShellPacketOverAdbsLargestIsAnError() { // Else one said to be of 2 GB would be waited for, kept in memory
+        val big = ByteBuffer.allocate(5).order(ByteOrder.LITTLE_ENDIAN).put(1.toByte()).putInt(Int.MAX_VALUE).array()
+        assertThrows(IOException::class.java) { Adb.ShellParser().feed(big) }
+        Adb.ShellParser().feed(shellPacket(1, ByteArray(1024 * 1024))) // adbd's largest, as it may send
+    }
+
+    @Test
+    fun linesAsTheyComeAnyhowSplit() {
+        // A line over two packets, two in one, and a character of two bytes cut at a packet's edge
+        val stream = shellPacket(1, "C 0 36".toByteArray()) + shellPacket(1, "00\nE\nP io ".toByteArray()) +
+            shellPacket(1, byteArrayOf(0xC3.toByte())) +
+            shellPacket(1, byteArrayOf(0xBC.toByte(), '\n'.code.toByte())) +
+            shellPacket(1, "no end".toByteArray())
+        for (cut in listOf(1, 2, 5, 9, stream.size)) {
+            val lines = ArrayList<String>()
+            val parser = Adb.ShellParser(lines = { lines += it })
+            stream.toList().chunked(cut).forEach { parser.feed(it.toByteArray()) }
+            assertEquals(listOf("C 0 3600", "E", "P io ü"), lines) // The last, unended, not yet
+        }
+    }
+
+    @Test
     fun aDropSaysSomething() { // EOF has no message of its own: the app would show a class name.
         assertEquals("The connection to adbd closed", Adb.Dropped(EOFException()).message)
     }

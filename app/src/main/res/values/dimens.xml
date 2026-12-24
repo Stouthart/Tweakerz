@@ -1,0 +1,4 @@
+<resources>
+    <!-- Room on each side of a tab's name: 6dp, 12dp between names, so the five fit a phone of 384dp. -->
+    <dimen name="tab_side">6dp</dimen>
+</resources>

@@ -26,6 +26,8 @@
 
         <include layout="@layout/page_properties" />
 
+        <include layout="@layout/page_monitor" />
+
         <include layout="@layout/page_settings" />
     </nl.stouthart.tweakerz.Behind>
 
@@ -171,7 +173,7 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- The tabs; where the screen has no room for the four names, as with a large font, the row scrolls
+        <!-- The tabs; where the screen has no room for the names, as with a large font, the row scrolls
              sideways, to the edges of the screen. It takes the 10dp under the row of buttons, as the tabs have their
              own room above their names. -->
         <HorizontalScrollView
@@ -204,6 +206,10 @@
                 <TextView
                     style="@style/Tab"
                     android:text="@string/properties_tab" />
+
+                <TextView
+                    style="@style/Tab"
+                    android:text="@string/monitor" />
             </nl.stouthart.tweakerz.Tabs>
         </HorizontalScrollView>
 

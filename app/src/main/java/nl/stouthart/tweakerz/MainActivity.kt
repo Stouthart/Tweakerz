@@ -55,6 +55,7 @@ private const val CHOOSE = 2 // The folder picker's request; 1 is local network 
 private const val KEY_OPEN = "open" // The fragment whose card is open, by title; "" for none
 private const val SYSTEM = 2 // The System tab's place
 private const val PROPERTIES = 3 // And Properties'
+private const val MONITOR = 4 // And Monitor's
 private const val BRAND_DP = 597 // From this width, a tablet upright, a tab's head names its page after the app
 private const val POPUP_DP = 482 // A popup is this wide at most
 private const val POPUP_SIDES_DP = 64 // And leaves this much of a narrower screen beside it
@@ -110,6 +111,10 @@ class MainActivity : Activity() {
     /** The names more than one of those actions has: a macro can't tell which one to run. */
     private var twice = emptySet<String>()
 
+    /** Monitor's page: the CPU, the GPU and the battery, each second while it shows. */
+    private lateinit var monitor: MonitorPage
+    private var resumed = false // Between onResume and onPause: Monitor reads only then
+
     /** System's list of settings and Properties' of properties. */
     private lateinit var system: Listing
     private lateinit var properties: Listing
@@ -143,7 +148,8 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         tabs = find(R.id.tabs)
         pages = arrayOf(find(R.id.page_actions), find(R.id.page_commands), find(R.id.page_system),
-            find(R.id.page_properties))
+            find(R.id.page_properties), find(R.id.page_monitor))
+        monitor = MonitorPage(this, pages[MONITOR], ::waits)
         settingsPage = find(R.id.page_settings)
         val head = find<Glass>(R.id.head)
         head.behind = find(R.id.behind)
@@ -215,15 +221,20 @@ class MainActivity : Activity() {
         handler.post(tick)
         load() // Edited elsewhere meanwhile, maybe
         if (settingsOpen) shellState()
+        resumed = true
+        monitor.inSight(!settingsOpen && tabs.chosen == MONITOR)
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(tick)
+        resumed = false
+        monitor.inSight(false)
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        monitor.stop()
         reader.shutdown()
         job?.let { if (it.screen === this) it.screen = null }
     }
@@ -267,7 +278,8 @@ class MainActivity : Activity() {
 
     /** Room at the top of what scrolls on each page for the head, [height] tall, over it. */
     private fun under(height: Int) {
-        val scrolling = listOf(pages[0], pages[1], find(R.id.system_list), find(R.id.properties_list), settingsPage)
+        val scrolling = listOf(pages[0], pages[1], find(R.id.system_list), find(R.id.properties_list), pages[MONITOR],
+            settingsPage)
         for (v in scrolling) v.setPadding(v.paddingLeft, height, v.paddingRight, v.paddingBottom)
     }
 
@@ -291,6 +303,7 @@ class MainActivity : Activity() {
         tabs.choose(tab)
         for ((i, page) in pages.withIndex()) page.shown = i == tab
         if (tab != 0) pick(false) else gauges() // Not read while out of sight: now in sight
+        monitor.inSight(tab == MONITOR && resumed)
         trail()
         icons()
         listing(tab)?.let { if (it.all == null) it.read() }
@@ -331,6 +344,7 @@ class MainActivity : Activity() {
         trail()
         icons()
         if (open) pick(false)
+        monitor.inSight(!open && tabs.chosen == MONITOR && resumed)
         if (open) {
             shellState()
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)

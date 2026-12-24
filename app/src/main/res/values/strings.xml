@@ -11,6 +11,7 @@
     <string name="commands">Commands</string>
     <string name="system_tab">System</string>
     <string name="properties_tab">Properties</string>
+    <string name="monitor">Monitor</string>
     <string name="back_to">Back to %1$s</string> <!-- On Settings, the app's name and icon, for TalkBack. -->
 
     <!-- This device, its memory and its storage, on Actions' first card. -->
@@ -34,7 +35,7 @@
     <string name="collapsed">Collapsed</string>
     <string name="folder_error">Couldn\'t read the fragments\' folder (%1$s)</string>
     <string name="no_actions">No actions for this device in the fragments\' folder</string>
-    <string name="too_big">Left out, over 1 MB: %1$s</string>
+    <string name="too_big">Left out, over 1 MB, or past 4 MB in all: %1$s</string>
     <string name="save_too_big">Not saved: %1$s would be over 1 MB</string>
     <string name="pick_hint">Tap actions in the order they should run</string>
     <!-- A row while picking, for TalkBack: its place in the macro, or none; and what its long press does. -->
@@ -47,7 +48,7 @@
     <string name="unseen">New in the folder, or changed outside Tweakerz: what it runs as the shell, as its file has
         it.</string>
     <string name="unseen_edit">New in the folder, or changed outside Tweakerz. Saved, it runs without showing what it
-        runs first: a tap on it shows that, with what doesn\'t show here.</string>
+        runs first, unless it holds what doesn\'t show here.</string>
 
     <!-- What an action says under its row. -->
     <string name="working">Working…</string>
@@ -66,6 +67,45 @@
     <string name="save">Save</string>
     <string name="saved">Saved in %1$s</string>
     <string name="needs_folder">Choose a folder for the fragments in Settings first</string>
+
+    <!-- Monitor: the CPU and GPU through the shell while it runs, the battery and the throttling always. -->
+    <string name="cpu">CPU</string>
+    <string name="gpu">GPU</string>
+    <string name="battery">Battery</string>
+    <string name="try_again">Try again</string>
+    <string name="monitor_ended">The shell stopped giving readings</string>
+    <string name="starting">Starting…</string>
+    <string name="percent">%1$d%%</string>
+    <string name="gpu_text">%1$d%% · %2$d MHz</string>
+    <string name="cores">Cores %1$s: %2$s</string> <!-- Cores 0–5: 12 8 5 3 40 2% · 0.88 of 3.63 GHz -->
+    <string name="core">Core %1$s: %2$s</string>
+    <string name="core_loads">%1$s%%</string>
+    <string name="speed_of">%1$s of %2$s GHz</string>
+    <string name="load_average">Load average: %1$s</string>
+    <string name="pressure">Pressure: %1$s</string>
+    <string name="pressure_part">%1$s %2$s%%</string>
+    <string name="pressure_cpu">CPU</string>
+    <string name="pressure_memory">memory</string>
+    <string name="pressure_io">I/O</string>
+    <string name="temperature">%1$s °C</string>
+    <string name="current">%1$d mA</string>
+    <string name="watts">%1$s W</string>
+    <string name="volts">%1$s V</string>
+    <string name="charging">Charging</string>
+    <string name="discharging">Discharging</string>
+    <string name="not_charging">Not charging</string>
+    <string name="full">Full</string>
+    <string name="throttling">Throttling: %1$s</string>
+    <string name="headroom">%1$d%% of the way to severe</string>
+    <string-array name="thermal_status">
+        <item>none</item>
+        <item>light</item>
+        <item>moderate</item>
+        <item>severe</item>
+        <item>critical</item>
+        <item>emergency</item>
+        <item>shutdown</item>
+    </string-array>
 
     <!-- The popup to choose an app in, for an action that asks for one. -->
     <string name="choose_app">Choose an app</string>

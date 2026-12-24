@@ -51,12 +51,13 @@ internal class Adb private constructor(private val socket: SSLSocket) : Closeabl
     /**
      * Runs [command] as the shell (uid 2000), with shell protocol v2, which keeps stdout and stderr apart and brings
      * the exit code. raw: no terminal, as for `adb shell 'command' </dev/null` with its output piped: no input either,
-     * so a command that reads some, as cat, ends at once.
+     * so a command that reads some, as cat, ends at once. With [lines], each line of its output goes there as it
+     * comes, kept nowhere, for a command that runs on: what [lines] throws ends it, the connection with it.
      */
-    fun shell(command: String, showTail: Boolean): Result {
+    fun shell(command: String, showTail: Boolean, lines: ((String) -> Unit)? = null): Result {
         val local = nextId++
         send(output, A_OPEN, local, 0, "shell,v2,raw:$command\u0000".toByteArray())
-        val parser = ShellParser(showTail)
+        val parser = ShellParser(showTail, lines)
         var remote = 0 // adbd's id for the stream, once it has opened it.
         while (true) {
             val packet = try {
@@ -93,10 +94,12 @@ internal class Adb private constructor(private val socket: SSLSocket) : Closeabl
     /**
      * Shell protocol v2 (shell_protocol.h): packets of an id byte, a 32-bit little-endian size and that many bytes,
      * which may arrive split over writes or several to one. Keeps a bounded prefix of each stream for parsing, or the
-     * suffix for display. The stdout prefix is also kept while displaying, for a confirm action's start notice.
+     * suffix for display. The stdout prefix is also kept while displaying, for a confirm action's start notice. With
+     * [lines], stdout goes there line by line instead, and is not kept.
      */
-    class ShellParser(showTail: Boolean = false) {
+    class ShellParser(showTail: Boolean = false, private val lines: ((String) -> Unit)? = null) {
         private val pending = ByteArrayOutputStream()
+        private val partial = ByteArrayOutputStream() // A line of stdout so far, for [lines]
         private val out = ByteArrayOutputStream()
         private val err = ByteArrayOutputStream()
         private val outTail = if (showTail) OutputTail() else null
@@ -111,11 +114,11 @@ internal class Adb private constructor(private val socket: SSLSocket) : Closeabl
             var at = 0
             while (bytes.size - at >= 5) {
                 val size = ByteBuffer.wrap(bytes, at + 1, 4).order(ByteOrder.LITTLE_ENDIAN).int
-                if (size < 0) throw IOException("Shell packet of $size bytes")
+                if (size !in 0..MAX_PAYLOAD) throw IOException("Shell packet of $size bytes") // adbd sends no more
                 if (bytes.size - at - 5 < size) break
                 val start = at + 5
                 when (bytes[at].toInt()) {
-                    STDOUT -> {
+                    STDOUT -> if (lines != null) split(bytes, start, size) else {
                         outCut = keep(out, bytes, start, size) || outCut
                         outTail?.append(bytes, start, size)
                     }
@@ -127,6 +130,21 @@ internal class Adb private constructor(private val socket: SSLSocket) : Closeabl
             }
             pending.reset()
             pending.write(bytes, at, bytes.size - at)
+        }
+
+        /** Each whole line in [size] bytes of stdout from [start] to [lines], the rest kept for the next. */
+        private fun split(bytes: ByteArray, start: Int, size: Int) {
+            val end = start + size
+            var from = start
+            for (i in start until end) if (bytes[i] == NEWLINE) {
+                partial.write(bytes, from, i - from)
+                val line = partial.toString(Charsets.UTF_8)
+                partial.reset()
+                from = i + 1
+                lines!!(line)
+            }
+            partial.write(bytes, from, end - from)
+            if (partial.size() > MAX_LINE) partial.reset() // No line is this long: not one to read
         }
 
         /** True when there wasn't room for all of it. */
@@ -179,6 +197,8 @@ internal class Adb private constructor(private val socket: SSLSocket) : Closeabl
             const val STDOUT = 1
             const val STDERR = 2
             const val EXIT = 3
+            const val NEWLINE = '\n'.code.toByte()
+            const val MAX_LINE = 64 * 1024
             const val MAX_KEPT_MB = 4 // The settings' list and the properties' are each under 1 MB
             const val MAX_KEPT = MAX_KEPT_MB * 1024 * 1024
         }
@@ -199,10 +219,14 @@ internal class Adb private constructor(private val socket: SSLSocket) : Closeabl
         // A command may run long with nothing to say, as Compile apps after a system update: past 10 minutes.
         private const val QUIET_MS = 30 * 60_000
 
-        /** Connects to adbd's port of Wireless debugging; throws if adbd doesn't let the key in. */
-        fun connect(port: Int, key: AdbKey): Adb {
+        /**
+         * Connects to adbd's port of Wireless debugging; throws if adbd doesn't let the key in. [opened] has the socket
+         * first, to close from elsewhere, which ends the connection however far it got.
+         */
+        fun connect(port: Int, key: AdbKey, opened: ((Closeable) -> Unit)? = null): Adb {
             val plain = Socket()
             try {
+                opened?.invoke(plain)
                 plain.connect(InetSocketAddress(LOCALHOST, port), 5_000)
                 plain.soTimeout = 10_000
                 val plainIn = DataInputStream(plain.inputStream) // Unbuffered: TLS takes over right after STLS.

@@ -151,16 +151,17 @@ class FragmentsTest {
         val text = java.io.File("src/main/res/raw/actions.txt").readText()
         val f = fragment("Actions", text)
         assertEquals(emptyList<String>(), f.models)
-        assertEquals(listOf("Stop apps", "Compact memory", "Clear caches", "Clean up ART", "Compile apps",
-            "Trim storage", "Reboot"), f.actions.map { it.name })
+        assertEquals(listOf("Close all", "Stop apps", "Compact memory", "Clear caches", "Clean up ART",
+            "Compile apps", "Trim storage", "Reset brightness curve", "Reboot"), f.actions.map { it.name })
         assertTrue(f.actions.single { it.name == "Reboot" }.confirm)
+        assertTrue(f.actions.single { it.name == "Reset brightness curve" }.confirm)
     }
 
     @Test
     fun theStarterChecksAndAppsParse() {
         val checks = fragment("Checks.txt", java.io.File("src/main/res/raw/checks.txt").readText()).actions
-        assertEquals(listOf("Device health", "Crashes", "Memory hogs", "Temperatures", "Battery", "Wi-Fi check",
-            "BT Audio"),
+        assertEquals(listOf("Device health", "Crashes", "Memory hogs", "Temperatures", "Battery", "Wake locks",
+            "Display", "Wi-Fi check", "BT Audio"),
             checks.map { it.name })
         assertTrue(checks.none { it.app || it.confirm || it.measure != null })
         val apps = fragment("Apps.txt", java.io.File("src/main/res/raw/apps.txt").readText()).actions
@@ -200,6 +201,11 @@ class FragmentsTest {
         assertEquals("a\\u200Bb\\u000Dc\\u2028d\\u001B[8m", visible("a\u200Bb\rc\u2028d\u001B[8m"))
         assertEquals("\\uE0041", visible(String(Character.toChars(0xE0041)))) // A tag character
         assertEquals("ünïcødé ✓", visible("ünïcødé ✓"))
+        // Spaces other than the plain one, and letters that show as nothing: lines of them would hide what follows
+        assertEquals("ls\n\\u00A0\n\\u3164\\u3164\nrm x", visible("ls\n\u00A0\n\u3164\u3164\nrm x"))
+        assertEquals("\\u2007\\u3000\\u115F\\u1160\\uFFA0\\u2800", visible("\u2007\u3000\u115F\u1160\uFFA0\u2800"))
+        val hidden = "echo hi\n" + "\u00A0\n".repeat(300) + "rm x"
+        assertEquals(300, visible(hidden).split("\\u00A0").size - 1)
     }
 
     @Test

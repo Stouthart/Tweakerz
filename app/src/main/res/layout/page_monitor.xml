@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monitor: what the CPU, the GPU and the battery do, each second while it shows. The CPU and GPU through the shell,
+     from Start until Stop or until the tab goes; the battery and the throttling by the app itself, always. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page_monitor"
+    android:accessibilityPaneTitle="@string/monitor"
+    android:clipToPadding="false"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:visibility="gone">
+
+    <nl.stouthart.tweakerz.Capped
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxWidth="752dp"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="16dp">
+
+        <!-- A card as Actions' first: each part its name, what it reads at the end of that line in the smaller gray, a
+             gauge 6dp under it where it has one, and its lines 2dp apart under that, as a line under a line; 20dp
+             between the parts, and Start under them, as Run on Commands. -->
+        <LinearLayout style="@style/Card">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/Label"
+                    android:text="@string/cpu"
+                    android:textColor="@color/text2" />
+
+                <TextView
+                    android:id="@+id/monitor_cpu_text"
+                    style="@style/Note.Small"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:gravity="end" />
+            </LinearLayout>
+
+            <nl.stouthart.tweakerz.Gauge
+                android:id="@+id/monitor_cpu_gauge"
+                android:layout_width="match_parent"
+                android:layout_height="8dp"
+                android:layout_marginTop="6dp" />
+
+            <!-- Each cluster's cores, their loads and speed; the load average; the pressure stalls: a line each. -->
+            <TextView
+                android:id="@+id/monitor_cores"
+                style="@style/Note.Small"
+                android:layout_marginTop="6dp"
+                android:lineSpacingExtra="2dp"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/monitor_gpu_part"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Label"
+                        android:text="@string/gpu"
+                        android:textColor="@color/text2" />
+
+                    <TextView
+                        android:id="@+id/monitor_gpu_text"
+                        style="@style/Note.Small"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:gravity="end" />
+                </LinearLayout>
+
+                <nl.stouthart.tweakerz.Gauge
+                    android:id="@+id/monitor_gpu_gauge"
+                    android:layout_width="match_parent"
+                    android:layout_height="8dp"
+                    android:layout_marginTop="6dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/Label"
+                    android:text="@string/battery"
+                    android:textColor="@color/text2" />
+
+                <TextView
+                    android:id="@+id/monitor_battery_text"
+                    style="@style/Note.Small"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:gravity="end" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/monitor_battery"
+                style="@style/Note.Small"
+                android:layout_marginTop="2dp" />
+
+            <TextView
+                android:id="@+id/monitor_thermal"
+                style="@style/Note.Small"
+                android:layout_marginTop="2dp" />
+
+            <!-- Starting, what it waits for, or why it failed; Try again under it only then. -->
+            <TextView
+                android:id="@+id/monitor_note"
+                style="@style/Note"
+                android:accessibilityLiveRegion="polite"
+                android:layout_marginTop="20dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/monitor_retry"
+                style="@style/Button"
+                android:layout_marginTop="10dp"
+                android:text="@string/try_again"
+                android:visibility="gone" />
+        </LinearLayout>
+    </nl.stouthart.tweakerz.Capped>
+</ScrollView>

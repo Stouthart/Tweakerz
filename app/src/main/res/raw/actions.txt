@@ -9,6 +9,33 @@
 # own package name. In a measured action, keep an exit inside ( ): a bare one would end the shell before the second
 # sample. A line "# Model: TB323FU" before the first action, with more models after commas, keeps a file to them.
 
+## Close all: Close every app in Recents, as a swipe there does, except Tweakerz; one that plays or downloads keeps running
+# As Close all in Recents: each card goes, and Android ends its app unless it runs a foreground service, as music that
+# plays, or has another card. No force-stop: alarms, jobs and widgets stay. The cards Recents shows: an app's, not the
+# home screen's or Recents' own, nor one kept out of it (its intent's flag 0x00800000). Samsung's Keep open is its
+# launcher's own: the shell can't see it, so those cards go too.
+dumpsys activity recents 2>/dev/null | awk -v self="$self" '
+function card() { if (t != "" && ty == "standard" && p != self && !x) print t, p; t = "" }
+/^ACTIVITY MANAGER RECENT/ { ok = 1 }
+/^  [*] Recent #/ {
+  card(); t = $0; sub(/.*Task[{][^ ]* #/, "", t); sub(/ .*/, "", t)
+  ty = $0; sub(/.* type=/, "", ty); sub(/[ }].*/, "", ty)
+  p = $0; sub(/.* [AI]=([0-9]+:)?/, "", p); sub(/[\/ }].*/, "", p); x = 0; next
+}
+t != "" && /^    intent=[{](.* )?flg=0x/ {
+  h = $0; sub(/.*[{ ]flg=0x/, "", h); sub(/[^0-9a-f].*/, "", h)
+  x = (length(h) >= 6 && index("89abcdef", substr(h, length(h) - 5, 1)) > 0)
+}
+END { card(); if (!ok) print "!" }' | {
+  n=0 seen=
+  while read -r t p; do
+    [ "$t" = ! ] && { echo "Recents: not readable"; exit 1; }
+    cmd activity stack remove $t >/dev/null 2>&1 || continue
+    case " $seen " in *" $p "*) ;; *) seen="$seen $p" n=$((n + 1)) ;; esac
+  done
+  case $n in 0) echo "Nothing to close" ;; 1) echo "Closed 1 app" ;; *) echo "Closed $n apps" ;; esac
+}
+
 ## Stop apps: Stop every 3rd-party app and clear it from Recents, except Tweakerz and the Unrestricted ones, keeping their alarms and jobs
 # Not a force-stop, so a widget comes back at its next update.
 # Fails when either list can't be read, or an app can't be stopped.
@@ -54,6 +81,10 @@ done
 
 ## Trim storage: Run fstrim on the filesystem
 sm fstrim >/dev/null && echo Trimmed
+
+## Reset brightness curve: Put adaptive brightness back on its default curve, when what it learned is too dark or too bright [confirm]
+# What it learned from the slider goes; it learns anew from the next time the slider is moved.
+cmd display reset-brightness-configuration
 
 ## Reboot: Restart the device [confirm]
 svc power reboot

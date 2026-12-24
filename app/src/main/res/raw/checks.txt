@@ -46,11 +46,18 @@ while [ $# -ge 4 ]; do
   shift 4
 done
 
-## Memory hogs: The 5 processes that use the most memory right now
-# A busy device can take more than dumpsys's own 10 seconds to measure every process.
-dumpsys -T 30000 meminfo 2>/dev/null | awk '/^Total PSS by process:/ { on = 1; next } on && (!NF || ++n > 5) { exit }
+## Memory hogs: The 5 processes that use the most memory right now, and what zram holds
+# A busy device can take more than dumpsys's own 10 seconds to measure every process. Zram, the swap kept in memory,
+# compressed, from the summary at the end: what it holds and the room that takes, as "ZRAM: 410,976K physical used for
+# 1,100,368K in swap (12,636,932K total swap)", grouped in the device's own way.
+dumpsys -T 30000 meminfo 2>/dev/null | awk '/^Total PSS by process:/ { on = 1; next } on && (!NF || ++n > 5) { on = 0 }
   on { k = $1; gsub(/[^0-9]/, "", k); printf "%5d MB  %s\n", k / 1024, $2 }
-  END { if (!n) { print "Memory: not readable"; exit 1 } }'
+  /^ *ZRAM: / { u = $2; s = $6; gsub(/[^0-9]/, "", u); gsub(/[^0-9]/, "", s); z = 1 }
+  END {
+    if (!n) { print "Memory: not readable"; exit 1 }
+    if (z) print (s > 0 && u > 0 ? sprintf("Zram: %d MB swapped, packed into %d MB (%.1f×)", s / 1024, u / 1024, \
+      s / u) : "Zram: nothing swapped")
+  }'
 
 ## Temperatures: Android's throttling, and the hottest CPU and GPU, the battery and the skin
 dumpsys thermalservice 2>/dev/null | awk '
@@ -69,9 +76,14 @@ END {
   for (k = 0; k < 4; k++) if (k in t) printf "%s: %.1f °C\n", n[k + 1], t[k]
 }'
 
-## Battery: Its level, state, temperature, health and charge cycles
-{ read -r c </sys/class/power_supply/battery/cycle_count; } 2>/dev/null || c="not readable on this device"
-dumpsys battery 2>/dev/null | awk -v c="$c" '
+## Battery: Its level, state, temperature, health, capacity and charge cycles
+p=/sys/class/power_supply/battery
+{ read -r c <$p/cycle_count; } 2>/dev/null || c="not readable"
+# The capacity as the fuel gauge learned it, against what it was made with, in µAh: where the battery's own files may be
+# read. Else, on a Samsung phone, its own measure in the battery's dump: mSavedBatteryAsoc, in percent of new.
+{ read -r f <$p/charge_full && read -r d <$p/charge_full_design; } 2>/dev/null || f= d=
+dumpsys battery 2>/dev/null | awk -v c="$c" -v f="${f%???}" -v d="${d%???}" '
+/^  mSavedBatteryAsoc: \[[0-9]+\]/ { a = $2; gsub(/[^0-9]/, "", a) }
 # Its lines as "  level: 85", two spaces in: the first of each
 /^  [a-z][a-z ]*: / { k = substr($0, 3); sub(/:.*/, "", k); if (!(k in v)) { v[k] = $0; sub(/^[^:]*: /, "", v[k]) } }
 END {
@@ -81,7 +93,104 @@ END {
   printf "Temperature: %.1f °C\n", v["temperature"] / 10
   print "Health: " (h == 2 ? "good" : h == 3 ? "overheated" : h == 4 ? "dead" : h == 5 ? "over voltage" : \
     h == 6 ? "failing" : h == 7 ? "cold" : "unknown")
+  if (f > 0 && d > 0) printf "Capacity: %d of %d mAh (%d%%)\n", f, d, f * 100 / d + 0.5
+  else print "Capacity: " (a != "" ? a "% of new, as Samsung measures it" : "not readable")
   print "Charge cycles: " c
+}'
+
+## Wake locks: What kept the device awake since its last charge, and what does now
+# From Android's battery stats, each list longest first as Android sorts it: the first 5 of each, an entry as
+# "<name>: 2h 5m 53s 496ms (40 times) …", its time cut to the two largest units. An app's wake lock names its uid as
+# u0a339, the app's 10339, or a system uid as a number. Then the partial wake locks held right now, from the power
+# manager's list; those of frozen apps, DISABLED, don't count.
+{ cmd package list packages -U 2>/dev/null; echo "@ stats"; dumpsys batterystats --charged 2>/dev/null
+  echo "@ power"; dumpsys power 2>/dev/null; } | awk '
+function short(t,   n, a, i, s) {
+  n = split(t, a, " ")
+  for (i = 1; i <= n && i <= 2; i++) { if (i > 1 && a[i] ~ /ms$/) break; s = s (i > 1 ? " " : "") a[i] }
+  return s
+}
+function cut(s) { return length(s) > 60 ? substr(s, 1, 59) "…" : s }
+function who(u,   x) {
+  # The uid in its user, as the list of packages has them for the first user: an app in a work profile by its name too
+  if (u ~ /^u[0-9]+a[0-9]+$/) { split(substr(u, 2), x, "a"); u = 10000 + x[2] } else u = u % 100000
+  # Below 10000 a system uid, which many packages share: by its own name
+  if (u >= 10000 && u in apps) return apps[u]
+  return u == 0 ? "root" : u == 1000 ? "system" : u == 1002 ? "bluetooth" : u == 1013 ? "media" : \
+    u == 1041 ? "audio" : u == 2000 ? "shell" : "uid " u
+}
+# "<name>: <time> (<n> times)": the name may hold ": " itself; the time, the last of them, does not
+function entry(x, w,   c, h, at, j) {
+  if (!match(x, / \([0-9]+ times\)/)) return
+  c = substr(x, RSTART + 2, RLENGTH - 9); h = substr(x, 1, RSTART - 1)
+  while ((j = index(substr(h, at + 1), ": ")) > 0) at += j
+  if (!at) return
+  # The time and count first, where a line on a phone has room for them: a long name wraps after them
+  return "  " short(substr(h, at + 2)) " · " c (c == 1 ? " time" : " times") " · " (w == "" ? "" : w " · ") \
+    cut(substr(h, 1, at - 1))
+}
+function after(s) { s = substr(s, index(s, ": ") + 2); sub(/ \(.*/, "", s); return short(s) }
+/^@ / { sec = $2; next }
+sec == "" { if (index($2, "uid:") == 1) { u = substr($2, 5); sub(/,.*/, "", u); if (!(u in apps)) apps[u] = substr($1, 9) }
+  next }
+# Most of the stats are per app, four spaces in: passed over at the cost of one look, as the dump of the power manager
+# up to its list of wake locks. The lists are matched by plain text, not patterns.
+sec == "stats" {
+  if (substr($0, 3, 1) == " ") next
+  if (!ok) { ok = index($0, "Statistics since last charge:") == 1; next }
+  if (index($0, "*** SERVICE ") == 1) { late = 1; next }
+  if (index($0, "  Wake lock ") == 1) { if (na < 5 && (s = entry(substr($0, length($3) + 14), who($3))) != "") a[++na] = s }
+  else if (index($0, "  Kernel Wake lock ") == 1) { if (nk < 5 && (s = entry(substr($0, 20))) != "") k[++nk] = s }
+  else if (index($0, "  Wakeup reason ") == 1) { if (nr < 5 && (s = entry(substr($0, 17))) != "") r[++nr] = s }
+  else if (on == "" && index($0, "  Time on battery: ") == 1) on = after($0)
+  else if (off == "" && index($0, "  Time on battery screen off: ") == 1) off = after($0)
+  else if (all == "" && index($0, "  Total partial wakelock time: ") == 1) all = short(substr($0, 32))
+  next
+}
+sec == "power" {
+  if (!held) { held = index($0, "Wake Locks: size=") == 1; next }
+  if (!NF) { sec = "done"; next }
+  if (!index($0, "PARTIAL_WAKE_LOCK") || index($0, " DISABLED ")) next
+  t = $0; sub(/^[^\047]*\047/, "", t); sub(/\047.*/, "", t)
+  p = $0
+  if (sub(/.*mPackageName=/, "", p)) sub(/[ )].*/, "", p)
+  else { p = $0; sub(/.*\(uid=/, "", p); sub(/[ )].*/, "", p); p = who(p) }
+  x = p " · " cut(t); if (!(x in h)) hs[++nh] = x; h[x]++
+}
+END {
+  if (!ok || late) { print "Wake locks: not readable"; exit 1 }
+  print "On battery: " on (off != "" ? ", screen off " off : "")
+  if (all != "") print "Partial wake locks: " all
+  print "Apps:" (na ? "" : " none"); for (i = 1; i <= na; i++) print a[i]
+  print "Kernel:" (nk ? "" : " none"); for (i = 1; i <= nk; i++) print k[i]
+  print "Wake-up reasons:" (nr ? "" : " none"); for (i = 1; i <= nr; i++) print r[i]
+  print "Held now:" (!held ? " not readable" : nh ? "" : " none")
+  for (i = 1; i <= nh; i++) print "  " hs[i] (h[hs[i]] > 1 ? " ×" h[hs[i]] : "")
+}'
+
+## Display: Its refresh rate now and at most, its peak brightness, and the light high brightness starts at
+# From the display manager's dump: the mode in use as DisplayMode{…, vsyncRate=60.000004, …}, and each mode's
+# peakRefreshRate; the brightness curve's nits, mNits=[…], brightest last; and high brightness's mHbmData. A display
+# that doesn't give Android its nits has no such line, as on a Samsung phone.
+dumpsys display 2>/dev/null | awk '
+/mActiveSfDisplayMode=DisplayMode\{/ && now == "" {
+  s = $0; sub(/.*mActiveSfDisplayMode=DisplayMode\{/, "", s); sub(/\}.*/, "", s)
+  if (match(s, /vsyncRate=[0-9.]+/)) now = substr(s, RSTART + 10, RLENGTH - 10) + 0
+  else if (match(s, /peakRefreshRate=[0-9.]+/)) now = substr(s, RSTART + 16, RLENGTH - 16) + 0
+}
+{ s = $0; while (match(s, /peakRefreshRate=[0-9.]+/)) {
+  v = substr(s, RSTART + 16, RLENGTH - 16) + 0; if (v > top) top = v; s = substr(s, RSTART + RLENGTH) } }
+/mNits=\[[0-9]/ && nits == "" {
+  s = $0; sub(/.*mNits=\[/, "", s); sub(/\].*/, "", s); n = split(s, x, ", ")
+  for (i = 1; i <= n; i++) if (x[i] + 0 > nits + 0) nits = x[i] + 0
+}
+/mHbmData=HBM\{minLux: / && lux == "" { s = $0; sub(/.*mHbmData=HBM\{minLux: /, "", s); lux = s + 0 }
+END {
+  if (now == "" && !top) { print "Display: not readable"; exit 1 }
+  if (now != "") printf "Refresh rate: %.0f Hz now%s\n", now, (top > now + 0.5 ? sprintf(" · up to %.0f Hz", top) : "")
+  else printf "Refresh rate: up to %.0f Hz\n", top
+  print "Peak brightness: " (nits > 0 ? sprintf("%.0f nits", nits) : "not reported")
+  if (lux > 0) printf "High brightness: from %.0f lux\n", lux
 }'
 
 ## Wi-Fi check: The network, its standard and band, the signal, the link speed and the router's ping

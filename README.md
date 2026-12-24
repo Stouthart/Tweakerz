@@ -1,12 +1,12 @@
-<!-- 1.2 - Copyright (C) 2026 Stouthart. All rights reserved. -->
+<!-- 1.3 - Copyright (C) 2026 Stouthart. All rights reserved. -->
 
 # Tweak your Android device as the adb shell, without a computer
 
-A small Android app that runs commands as the adb shell on the device itself. It pairs once with the device's own **Wireless debugging**, and from then on switches it on for a command and off again after. With the shell's powers it does what an app alone may not: free memory and storage, compile apps, stop or disable an app, change hidden system settings, and look into the system, each with a tap. Its actions are plain text files of shell commands, which you can edit, add to and combine into macros. No computer, no root, no ads, no account, and nothing beyond Android itself: the app is about 207 KB. It connects to the device itself alone; on the network it only looks for the device's own Wireless debugging.
+A small Android app that runs commands as the adb shell on the device itself. It pairs once with the device's own **Wireless debugging**, and from then on switches it on for a command and off again after. With the shell's powers it does what an app alone may not: free memory and storage, compile apps, stop or disable an app, change hidden system settings, and look into the system, each with a tap. Its actions are plain text files of shell commands, which you can edit, add to and combine into macros. No computer, no root, no ads, no account, and nothing beyond Android itself: the app is about 227 KB. It connects to the device itself alone; on the network it only looks for the device's own Wireless debugging.
 
-<p align="center"><img src="docs/screenshot-legion.jpg" width="360" alt="Tweakerz on a Lenovo Legion Tab held upright, in light mode: the head with the app's name in green, its › and Actions, and the buttons to combine actions into a macro and for Settings; the tabs Actions, Commands, System and Properties, Actions chosen; the device's card: its name in blue, its first part blurred, Legion Tab, up 1d 5h 40m, TB323FU · SM8850P and its address on Wi-Fi, and Android 17 · Cinnamon Bun · November 5, 2026; Memory, 5.7 GB free of 11.8 GB, and Storage, 173 GB free of 256 GB, each with a green gauge; the Actions card closed, with 7; the Macros card open with its 3 macros, Boost, Clear and Optimize, each with what it does under it, and under Boost what it said, in green, Freed 117 MB; the Apps, Checks and Legion cards closed, with 9, 7 and 3; and at the right edge, half in view, the system's pen button"></p>
+<p align="center"><img src="docs/screenshot-legion.jpg" width="360" alt="Tweakerz on a Lenovo Legion Tab held upright, in light mode: the head with the app's name in green, its › and Actions, and the buttons to combine actions into a macro and for Settings; the tabs Actions, Commands, System, Properties and Monitor, Actions chosen; the device's card: its name in blue, its first part blurred, Legion Tab, up 1m, TB323FU · SM8850P and its address on Wi-Fi, and Android 17 · Cinnamon Bun · November 5, 2026; Memory, 6.6 GB free of 11.8 GB, and Storage, 171 GB free of 256 GB, each with a green gauge; the Macros card open with its 3 macros, Boost, Clear and Optimize, each with what it does under it; the Actions, Apps, Checks and Legion cards closed, with 9, 9, 9 and 3; and at the right edge, half in view, the system's pen button"></p>
 
-This is **version 1.2**. The [release notes](RELEASE.md) list what each version changed.
+This is **version 1.3**. The [release notes](RELEASE.md) list what each version changed.
 
 ## What it does
 
@@ -16,6 +16,7 @@ This is **version 1.2**. The [release notes](RELEASE.md) list what each version 
 | Commands | A command of your own, run as the shell, with what it printed and its exit code; **Save** keeps one that went well as an action                                             |
 | System   | Every system setting, global, secure and system, to search, change or add, and **Undo**                                                                       |
 | Properties | Every system property the shell may read, to search, change or add, and **Undo**                                                                          |
+| Monitor  | The battery's temperature, level, state, current, power and voltage, and Android's throttling; the CPU's load with a gauge, each cluster's cores, their loads and speed, the load average and the pressure stalls, and the GPU's load and speed, through the shell: each second while the tab shows |
 | Settings | The gear: **Wireless debugging**, Off or On, and **Pair**; the **Fragments** folder; **Appearance**: System, Light or Dark                                                    |
 
 ## Requirements
@@ -28,10 +29,10 @@ Developed on a **Samsung Galaxy S25 Edge** (One UI 9, Android 17), a **Lenovo Le
 
 ## Installation
 
-Download `Tweakerz-1.2.apk` from the [latest release] and open it on the device; Android asks to allow installing apps from that source first. Or install it from a computer with the device connected over USB or wireless debugging:
+Download `Tweakerz-1.3.apk` from the [latest release] and open it on the device; Android asks to allow installing apps from that source first. Or install it from a computer with the device connected over USB or wireless debugging:
 
 ```bash
-adb install Tweakerz-1.2.apk
+adb install Tweakerz-1.3.apk
 ```
 
 No permission needs granting from a computer: Tweakerz has the shell grant its one special permission as it pairs.
@@ -70,7 +71,7 @@ To edit actions and save your own, choose a folder under **Fragments** › **Cho
 
 - **Run:** a tap on a row runs its action. The row says **Working…**, then what came of it: **Done** or **Freed 312 MB** in green, what the commands printed in gray, **Failed (exit 1)** in red with what went wrong. One row shows a result at a time, the latest. One command runs at a time: another waits, and says so, as **Waiting for Compile apps…**.
 - **Confirm first:** an action tagged so, as **Reboot**, asks in a popup before it runs.
-- **A first look:** an action new in the folder, or changed outside Tweakerz, in its name, tags or commands, shows itself as its file has it before it first runs, with nothing out of sight: two empty lines or more and a long run of spaces as a count, a character that shows as nothing by its code; **Run** goes on, and from then on a tap runs it at once. So does a macro whose actions or their order changed, and it shows those of its actions that are new or changed. Tweakerz's own actions, and those written in its editor or saved from Commands, run at once.
+- **A first look:** an action new in the folder, or changed outside Tweakerz, in its name, tags or commands, shows itself as its file has it before it first runs, with nothing out of sight: two empty lines or more and a long run of spaces as a count, a character that shows as nothing, or a space other than the plain one, by its code; **Run** goes on, and from then on a tap runs it at once. So does a macro whose actions or their order changed, and it shows those of its actions that are new or changed. Tweakerz's own actions run at once, and so do those written in its editor or saved from Commands, unless they hold what the editor doesn't show: those show themselves first too.
 - **On one app:** an action tagged so asks which app first: **Your apps** or **All apps**, by name, to search by name or package. The result starts with the app's name, such as **Spotify: Done**.
 - **Edit:** a long press on a row opens the action, to change its name, what it does, its commands and its tags, or to delete it. Tweakerz writes the change into its file, unless the file changed meanwhile.
 - **Macros:** the numbered-list button in the head picks actions for a new macro: tap them in the order they should run, then **Save as macro**. A tap on a macro runs its actions one after another, as one, up to the first that fails.
@@ -98,26 +99,28 @@ cmd uimode night yes
 | `[app]`     | Asks which app first, and sets `$app` to its package name                                                                      |
 
 - **Model lines:** a line `# Model:` before the first action keeps the file to the devices named, by model, with commas between them; Settings shows this device's model. Without one, a file is for every device.
-- **Order:** the cards follow the file names. A number and an underscore before a name, as in `1_Actions.txt`, order them without showing in the title. Tweakerz's own files are numbered so: the actions, the macros made of them, the actions on one app, then the checks.
-- **`$self`** holds Tweakerz's own package name, as **Stop apps** uses to leave it running.
+- **Order:** the cards follow the file names. A number and an underscore before a name, as in `1_Macros.txt`, order them without showing in the title. Tweakerz's own files are numbered so: the macros, the actions they're made of, the actions on one app, then the checks.
+- **`$self`** holds Tweakerz's own package name, as **Close all** and **Stop apps** use to leave it running.
 - **Measured actions:** the commands' own output goes nowhere. Keep an `exit` inside `( )`: a bare one would end the shell before the second sample.
-- **Macros** live in the file titled Macros, as `2_Macros.txt`: each line under a macro's `##` line names an action. A macro confirms first when one of its actions does, and asks for an app when one of them does; its own tag measures it as a whole. A macro whose action's name is in more than one file doesn't run: rename one.
+- **Macros** live in the file titled Macros, as `1_Macros.txt`: each line under a macro's `##` line names an action. A macro confirms first when one of its actions does, and asks for an app when one of them does; its own tag measures it as a whole. A macro whose action's name is in more than one file doesn't run: rename one.
 - **Saved.txt** holds the commands saved from the Commands tab, as actions.
 
 ### Tweakerz's own
 
 | File          | Action             | What it does                                                                                     |
 | ------------- | ------------------ | ------------------------------------------------------------------------------------------------ |
-| 1_Actions.txt | **Stop apps**      | Stops every 3rd-party app and clears it from Recents, except Tweakerz and those with Unrestricted battery use, keeping their alarms and jobs |
+| 1_Macros.txt  | **Boost**          | Stop apps and Compact memory, measured                                                           |
+|               | **Clear**          | Clear caches and Clean up ART, measured                                                          |
+|               | **Optimize**       | Clean up ART, Compile apps and Trim storage, then Reboot, after a confirm                        |
+| 2_Actions.txt | **Close all**      | Closes every app in Recents as a swipe there does, except Tweakerz; one that plays or downloads keeps running |
+|               | **Stop apps**      | Stops every 3rd-party app and clears it from Recents, except Tweakerz and those with Unrestricted battery use, keeping their alarms and jobs |
 |               | **Compact memory** | Compresses the system's memory to free up RAM, measured                                           |
 |               | **Clear caches**   | Trims every app's cache files, measured                                                           |
 |               | **Clean up ART**   | Removes compiled code that no app uses any more, measured                                         |
 |               | **Compile apps**   | Recompiles all apps with their profiles (speed-profile), one by one                              |
 |               | **Trim storage**   | Runs fstrim on the filesystem                                                                    |
+|               | **Reset brightness curve** | Puts adaptive brightness back on its default curve, when what it learned is too dark or too bright, after a confirm |
 |               | **Reboot**         | Restarts the device, after a confirm                                                             |
-| 2_Macros.txt  | **Boost**          | Stop apps and Compact memory, measured                                                           |
-|               | **Clear**          | Clear caches and Clean up ART, measured                                                          |
-|               | **Optimize**       | Clean up ART, Compile apps and Trim storage, then Reboot, after a confirm                        |
 | 3_Apps.txt    | **App info**       | An app's version, updates and source, and how freely it may run                                  |
 |               | **App log**        | The last 100 lines an app logged, from its processes that ended too                              |
 |               | **Stop app**       | Force-stops one app, its media controls, alarms and jobs too, until it's opened again, and clears it from Recents |
@@ -126,9 +129,11 @@ cmd uimode night yes
 |               | **Disable app**, **Enable app** | Turns one app off, its icon too, after a confirm, or back on                                   |
 | 4_Checks.txt  | **Device health**  | Updates, rollbacks and the freezer                                                               |
 |               | **Crashes**        | The crashes and app-not-responding reports Android kept since the last restart, and the last 5 it kept, by default for 3 days: each one's time, app and error |
-|               | **Memory hogs**    | The 5 processes that use the most memory right now                                               |
+|               | **Memory hogs**    | The 5 processes that use the most memory right now, and what zram holds and the room it takes    |
 |               | **Temperatures**   | Android's throttling, and the hottest CPU and GPU, the battery and the skin                      |
-|               | **Battery**        | Its level, state, temperature, health and charge cycles, where the device lets the shell read them |
+|               | **Battery**        | Its level, state, temperature, health, capacity against new and charge cycles, where the device lets the shell read them; on a Samsung phone, Samsung's own measure of its capacity |
+|               | **Wake locks**     | What kept the device awake since it was last charged: the 5 longest of the apps' wake locks, the kernel's and the reasons it woke, and what holds it awake now |
+|               | **Display**        | The refresh rate now and at most, the peak brightness where the display gives it, and the light high brightness starts at |
 |               | **Wi-Fi check**    | The network, its standard and band, the signal, the link speed and the router's ping            |
 |               | **BT Audio**       | What plays and how it reaches the headphones: its rate and depth, resampled or not, cut to 16 bits or not, the effects, underruns and gain, and a relay where one plays it on; the headphones and their codec; and the direct output to Bluetooth, which app holds it, or what keeps apps off it |
 
@@ -151,9 +156,10 @@ Checks only read, and change nothing; so do App info and App log. **BT Audio** r
 ## Notes
 
 - **The key:** Tweakerz makes its own adb key on the device, as the adb tool does on a computer, and keeps it encrypted with a key in Android's keystore. It isn't in Android's backups, nor moved to a new device. Whoever has it has the shell.
-- **The folder:** whoever can write into the fragments folder could have Tweakerz run commands as the shell. That's why an action new or changed there shows itself before its first run (see [Usage](#usage)). Still, choose a folder only you write to. A file over 1 MB is left out, and Actions says so. The editor won't save a change that would put the file over that limit.
+- **The folder:** whoever can write into the fragments folder could have Tweakerz run commands as the shell. That's why an action new or changed there shows itself before its first run (see [Usage](#usage)). Still, choose a folder only you write to. A file over 1 MB is left out, as are those past 4 MB in all, and Actions says so. The editor won't save a change that would put the file over that limit.
 - **Wireless debugging** is on only while a command runs, unless it was on already: then it stays on. Should Tweakerz end while a command has it on, it tries to switch it off at its next start. If Android refuses, Tweakerz asks you to turn it off in Developer options. While Tweakerz runs one, other devices on the Wi-Fi can see that the device offers Wireless debugging, but only a paired key gets in.
 - **After a restart,** Android can keep Wireless debugging set to on without running it. Tweakerz then switches it off and on itself, once it hasn't shown in 8 seconds, which makes its first command that much slower.
+- **Monitor** holds one connection to the shell while its tab shows, with Wireless debugging on, and reads the CPU and GPU through it each second with the shell's own commands, so that it starts no program but `sleep`. Another tab, Settings, or leaving the app ends it and its connection at once, and coming back starts it again; **Try again** shows only after it failed. Some devices keep a reading from the shell, as the pressure stalls or the GPU's speed: Monitor leaves out what it can't read.
 - **A command** gets no input: one that reads some, as `cat` on its own, ends at once. For display, Tweakerz keeps the end of the output, with errors after normal output, and shows at most 64K characters of it. For reads it parses, it keeps up to 4 MB per stream. One that prints nothing for 30 minutes is given up, as failed.
 - **Colors:** green when Tweakerz knows a result is good, gray for what a command printed, red for a failure. Tweakerz can't tell good news from bad in what a command prints.
 - The screen stays upright on a phone; on a tablet, from 600dp wide, it turns.

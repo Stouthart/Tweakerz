@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
+import java.io.Closeable
 import java.io.IOException
 
 /**
@@ -46,13 +47,22 @@ internal object Wireless {
     /**
      * [command] as the shell. Switches Wireless debugging on for it if it was off and the app may, and off after; on,
      * it stays on. A key adbd refuses has the app forget the pairing, unless [justPaired]: adbd may take a moment to
-     * know it. [showTail] keeps the end of the output for display rather than the beginning for parsing.
+     * know it. [showTail] keeps the end of the output for display rather than the beginning for parsing; [lines] has
+     * each line of it as it comes, for a command that runs on until [lines] throws; [opened] the connection's socket,
+     * before it connects, to close from elsewhere and end the command, or its setup, at once.
      * Blocks, for as long as the command runs. One at a time: one that switched Wireless debugging on must not have it
      * switched off under it by another.
      */
     @Synchronized
     @SuppressLint("ApplySharedPref") // commit(): on disk before it's on, off the main thread
-    fun run(context: Context, command: String, showTail: Boolean = false, justPaired: Boolean = false): Adb.Result {
+    fun run(
+        context: Context,
+        command: String,
+        showTail: Boolean = false,
+        justPaired: Boolean = false,
+        lines: ((String) -> Unit)? = null,
+        opened: ((Closeable) -> Unit)? = null,
+    ): Adb.Result {
         recover(context)
         val key = AdbKey.load(context)
         val wasOn = isOn(context)
@@ -68,13 +78,14 @@ internal object Wireless {
                 ?: restarted(context, wasOn)
                 ?: throw IOException(context.getString(R.string.no_connect_service))
             val adb = try {
-                Adb.connect(port, key)
+                Adb.connect(port, key, opened)
             } catch (e: Adb.Refused) {
                 if (!justPaired) AdbKey.unpair(context)
                 throw e
             }
-            return adb.use { it.shell(command, showTail) }
+            return adb.use { it.shell(command, showTail, lines) }
         } finally {
+            Thread.interrupted() // A stopped Monitor's interrupt, come too late to end a wait: not to fail what's next
             if (!wasOn) recover(context)
         }
     }
@@ -102,8 +113,11 @@ internal object Wireless {
     private fun restarted(context: Context, wasOn: Boolean): Int? {
         if (!wasOn || !canSwitch(context)) return null
         set(context, false)
-        Thread.sleep(1_000) // Android must see it off: on again straight away may read as no change.
-        set(context, true)
+        try {
+            Thread.sleep(1_000) // Android must see it off: on again straight away may read as no change.
+        } finally {
+            set(context, true) // Also when the wait is interrupted, a Monitor stopped: it was on, so on it stays
+        }
         return Discovery.port(context, Discovery.CONNECT, SEARCH_MS)
     }
 

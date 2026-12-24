@@ -136,17 +136,22 @@ internal fun block(name: String, about: String, commands: String, measure: Measu
 private val EMPTY_RUN = Regex("""\n(?:[ \t]*\n){2,}""") // Two empty lines or more, after a line's end
 private val SPACE_RUN = Regex("""[ \t]{33,}""")
 
+/** Letters that show as nothing: the Hangul fillers and the blank Braille pattern. */
+private val BLANK_LETTERS = intArrayOf(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800)
+
 /**
  * [commands] to look at, with nothing in them out of sight: two empty lines or more as one that counts them, a long
  * run of spaces as words that count it, and each character that shows as nothing or moves what follows, as a control,
- * a format character or a line separator, as its code: \u202E, which turns the text after it around.
+ * a format character, a line separator, a space other than the plain one or a blank letter, as its code: \u202E,
+ * which turns the text after it around, or \u00A0, a space that lines of nothing but it would hide what follows with.
  */
 internal fun visible(commands: String): String {
     val shown = StringBuilder()
     commands.codePoints().forEach { c ->
-        val hidden = c != '\n'.code && c != '\t'.code && when (Character.getType(c).toByte()) {
-            Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> true
-            else -> false
+        val hidden = c != '\n'.code && c != '\t'.code && c != ' '.code && when (Character.getType(c).toByte()) {
+            Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR,
+            Character.SPACE_SEPARATOR -> true
+            else -> c in BLANK_LETTERS
         }
         if (hidden) shown.append("\\u%04X".format(c)) else shown.appendCodePoint(c)
     }
@@ -185,7 +190,8 @@ internal object Folder {
         "one; it stops at the first\n# that fails. Its own tag measures it as a whole. It confirms first when one " +
         "of its actions does.\n"
     private const val ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-    private const val MAX_BYTES = 1024 * 1024 // Tweakerz's own four files together are under 20 KB
+    private const val MAX_BYTES = 1024 * 1024 // Tweakerz's own four files together are under 40 KB
+    private const val MAX_TOTAL = 4 * MAX_BYTES // All files together: many of nearly MAX_BYTES would end Tweakerz too
 
     private fun prefs(context: Context) = context.getSharedPreferences("fragments", Context.MODE_PRIVATE)
 
@@ -236,22 +242,27 @@ internal object Folder {
         children(context, tree, DocumentsContract.getTreeDocumentId(tree)).filter(::txt)
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
 
-    /** [file]'s text; null when it's over [MAX_BYTES], far more than fragments take: not read on. */
-    private fun text(context: Context, file: File): String? {
+    /** [file]'s bytes; null when there are more than [max], far more than fragments take: not read on. */
+    private fun bytes(context: Context, file: File, max: Int = MAX_BYTES): ByteArray? {
         val bytes = (context.contentResolver.openInputStream(file.uri) ?: throw IOException(file.name))
-            .use { it.readNBytes(MAX_BYTES + 1) }
-        return if (bytes.size > MAX_BYTES) null else bytes.toString(Charsets.UTF_8)
+            .use { it.readNBytes(max + 1) }
+        return if (bytes.size > max) null else bytes
     }
 
-    private fun read(context: Context, file: File): String =
-        text(context, file) ?: throw IOException(context.getString(R.string.too_big, file.name))
+    private fun read(context: Context, file: File): String = bytes(context, file)?.toString(Charsets.UTF_8)
+        ?: throw IOException(context.getString(R.string.too_big, file.name))
 
     /**
-     * Every .txt file in [tree], by name, as name and text; and the names of those over [MAX_BYTES], left out: any app
-     * may put a file in the folder, and one of gigabytes would end Tweakerz at each start.
+     * Every .txt file in [tree], by name, as name and text; and the names of those over [MAX_BYTES], or past
+     * [MAX_TOTAL] with those before them, left out: any app may put files in the folder, and one of gigabytes, or
+     * hundreds of a megabyte, would end Tweakerz at each start.
      */
     fun read(context: Context, tree: Uri): Pair<List<Pair<String, String>>, List<String>> {
-        val read = files(context, tree).map { it.name to text(context, it) }
+        var room = MAX_TOTAL
+        val read = files(context, tree).map { file ->
+            val data = bytes(context, file, minOf(MAX_BYTES, room))?.also { room -= it.size }
+            file.name to data?.toString(Charsets.UTF_8)
+        }
         return read.mapNotNull { (name, text) -> text?.let { name to it } } to
             read.filter { it.second == null }.map { it.first }
     }
@@ -296,10 +307,10 @@ internal object Folder {
 
     /**
      * Tweakerz's own actions and macros, as name and text: a new folder's files, and what shows without one. Numbered
-     * for the cards' order: the actions, the macros made of them, those on one app, then the checks, which only read.
+     * for the cards' order: the macros, the actions they're made of, those on one app, then the checks, which only read.
      */
     fun starters(context: Context): List<Pair<String, String>> =
-        listOf("1_$ACTIONS" to R.raw.actions, "2_$MACROS" to R.raw.macros, "3_$APPS" to R.raw.apps,
+        listOf("1_$MACROS" to R.raw.macros, "2_$ACTIONS" to R.raw.actions, "3_$APPS" to R.raw.apps,
             "4_$CHECKS" to R.raw.checks)
             .map { (name, id) -> name to context.resources.openRawResource(id).bufferedReader().use { it.readText() } }
 }
@@ -366,6 +377,10 @@ internal object Seen {
         if (now.size > seen.size) prefs.edit().putStringSet(KEY, now).apply()
     }
 
-    /** [block], an action's or a macro's lines as the editor wrote them into [file]: seen. */
-    fun wrote(context: Context, file: String, block: String) = add(context, fragment(file, block).actions)
+    /**
+     * [block], an action's or a macro's lines as the editor wrote them into [file]: seen, unless its commands hold what
+     * the editor doesn't show, as [visible] would show it: its popup shows that at the next tap.
+     */
+    fun wrote(context: Context, file: String, block: String) =
+        add(context, fragment(file, block).actions.filter { visible(it.commands) == it.commands })
 }

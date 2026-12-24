@@ -1,8 +1,19 @@
-<!-- 1.2 - Copyright (C) 2026 Stouthart. All rights reserved. -->
+<!-- 1.3 - Copyright (C) 2026 Stouthart. All rights reserved. -->
 
 # Release notes
 
-Highlights per version, newest first. 1.2 is the version distributed.
+Highlights per version, newest first. 1.3 is the version distributed.
+
+## 1.3 - December 2026
+
+- **Monitor:** a fifth tab with the battery's temperature, level, state, current, power and voltage, and Android's throttling with how near severe it is; and the CPU and the GPU, read through the shell: the CPU's load with a gauge, each cluster's cores with their loads and speed against its top speed, the load average and the pressure stalls; the GPU's load and speed. All each second while the tab shows: one connection serves it, and it ends at once with another tab or the app going.
+- **Wake locks:** a check of what kept the device awake since it was last charged, the apps' wake locks, the kernel's and the reasons it woke, the 5 longest of each, and what holds it awake now.
+- **Display:** a check of the refresh rate now and at most, the peak brightness where the display gives it, and the light high brightness starts at.
+- **Reset brightness curve:** an action for every device that puts adaptive brightness back on its default curve, when what it learned from the slider is too dark or too bright, after a confirm.
+- **Close all:** an action that closes every app in Recents as its Close all does, except Tweakerz: each card goes, and its app with it, unless it plays music or downloads. Unlike Stop apps it stops nothing, and an app with Unrestricted battery use goes too.
+- **Macros first:** Tweakerz's own cards, and a new folder's files, now start with the macros, then the actions they're made of.
+- **Safer first look:** an action new in the folder shows a space other than the plain one, and a letter that shows as nothing, by its code, as it did a control character; and the editor no longer counts one holding them as seen. The folder is read up to 4 MB in all.
+- **More in two checks:** **Memory hogs** says what zram holds and the room it takes; **Battery**, the capacity against new, or on a Samsung phone Samsung's own measure of it.
 
 ## 1.2 - December 2026
 
