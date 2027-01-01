@@ -88,11 +88,11 @@ internal const val STORAGE = "df -k /data | awk 'NR == 2 { print \$4 }'"
 
 /**
  * [command] between two [sample]s, the second [settle] seconds after it, as memory settles; prints the first sample,
- * the command's exit code and the second. Its own output goes nowhere. The command ends on a line of its own, so a
- * comment at its end doesn't hide the brace.
+ * the command's exit code and the second. Its own output goes nowhere. In a subshell, an exit ends only the command; it
+ * ends on a line of its own, so a comment at its end doesn't hide the parenthesis.
  */
 internal fun measure(command: String, sample: String = MEMORY, settle: Int = 4) =
-    "m(){ $sample;};m;{\n$command\n} >/dev/null 2>&1;echo \$?;sleep $settle;m"
+    "m(){ $sample;};m;(\n$command\n) >/dev/null 2>&1;echo \$?;sleep $settle;m"
 
 /** From [measure]'s output: the command's exit code and the MB it freed; null when that isn't what it printed. */
 internal fun freed(out: String): Pair<Int, Int>? {

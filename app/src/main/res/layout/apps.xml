@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The popup to choose an app in, for an action that asks for one: its name and a ✕; a search with its own ✕, and
      the apps you installed or all of them; the apps by name, from the card's side to side, to tap one; what goes on;
-     Cancel. -->
+     Cancel. And the one to choose the function key's action in, without the choice of which. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     style="@style/Popup">
 

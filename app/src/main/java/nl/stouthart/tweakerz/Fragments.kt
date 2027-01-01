@@ -53,11 +53,55 @@ internal fun rowKeys(fragment: Fragment): List<RowKey> {
     }
 }
 
+/**
+ * What the head's function key runs: the action or macro [name] in fragment file [file]; [hash], that of its lines, what
+ * it says it does too, tells it from others of that name there.
+ */
+internal data class FunctionKey(val file: String, val name: String, val hash: String) {
+    /** Its file among [all]: by name, or by title where only its number changed. */
+    private fun fragment(all: List<Fragment>) =
+        all.find { it.file == file } ?: all.singleOrNull { it.title == title(file) }
+
+    /**
+     * Its fragment and action among [all]; null when it's no longer there. The only one of its name is it, changed or
+     * not: [Seen] has a change show itself first. Of more, one that is as it was: never another in its place.
+     */
+    fun find(all: List<Fragment>): Pair<Fragment, Action>? {
+        val fragment = fragment(all) ?: return null
+        val named = fragment.actions.filter { it.name == name }
+        return (named.singleOrNull() ?: named.find { hash(it) == hash })?.let { fragment to it }
+    }
+
+    /** The key with its action as it is among [all] now: a copy of how it was, back beside it, doesn't take its place. */
+    fun now(all: List<Fragment>) = find(all)?.let { (fragment, action) -> of(fragment, action) } ?: this
+
+    /**
+     * The key once [edited], an action of [fragment], one of [all], has become [block], or is deleted for null: it
+     * stays with its action, renamed too, or with one just like it there, unchanged; null when the only one is deleted.
+     */
+    fun after(all: List<Fragment>, fragment: Fragment, edited: Action, block: String?): FunctionKey? {
+        val (own, action) = find(all) ?: return this
+        if (own !== fragment || action !== edited) return this
+        if (own.actions.any { it !== edited && it.block == edited.block }) return this
+        return block?.let { fragment(own.file, it).actions.firstOrNull() }?.let { of(own, it) }
+    }
+
+    companion object {
+        /** The key for [action] of [fragment]. */
+        fun of(fragment: Fragment, action: Action) = FunctionKey(fragment.file, action.name, hash(action))
+
+        private fun hash(action: Action) = sha256(action.block)
+    }
+}
+
+private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+    .joinToString("") { "%02x".format(it) }
+
 private val MODEL = Regex("""^#\s*Models?\s*:(.*)""", RegexOption.IGNORE_CASE)
 private val TAG = Regex("""\s*\[(memory|storage|confirm|app)]\s*$""", RegexOption.IGNORE_CASE)
 
-/** A fragment's file name as its title: without .txt, nor a prefix for the order such as "1_". */
-internal fun title(file: String) = file.removeSuffix(".txt").replace(Regex("^[0-9]+_"), "")
+/** A fragment's file name as its title: without .txt, in any case, nor a prefix for the order such as "1_". */
+internal fun title(file: String) = file.replace(Regex("^[0-9]+_|\\.txt$", RegexOption.IGNORE_CASE), "")
 
 /** Whether fragment file [file] is the one of macros, Macros.txt, by its title. */
 internal fun macros(file: String) = title(file).equals(title(Folder.MACROS), ignoreCase = true)
@@ -356,8 +400,7 @@ internal object Seen {
     internal fun identity(action: Action) = listOf(action.macro, action.name, action.measure, action.confirm,
         action.app, action.commands).joinToString("\u0000")
 
-    internal fun hash(action: Action) = MessageDigest.getInstance("SHA-256").digest(identity(action).toByteArray())
-        .joinToString("") { "%02x".format(it) }
+    internal fun hash(action: Action) = sha256(identity(action))
 
     /** Whether [action] is one of Tweakerz's own, of this version or [FORMER], or one seen before. */
     fun has(context: Context, action: Action): Boolean {

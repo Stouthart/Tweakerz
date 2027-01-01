@@ -6,8 +6,8 @@
 #              counts as done
 #   [app]      asks which app first: $app holds its package name, as in Apps.txt
 # Unless measured, the row shows what the commands printed, in red when they exit with an error. $self holds Tweakerz's
-# own package name. In a measured action, keep an exit inside ( ): a bare one would end the shell before the second
-# sample. A line "# Model: TB323FU" before the first action, with more models after commas, keeps a file to them.
+# own package name. A line "# Model: TB323FU" before the first action, with more models after commas, keeps a file to
+# them.
 
 ## Close all: Close every app in Recents, as a swipe there does, except Tweakerz; one that plays or downloads keeps running
 # As Close all in Recents: each card goes, and Android ends its app unless it runs a foreground service, as music that

@@ -85,9 +85,9 @@
         <!-- The app's icon, 28dp in the middle of a button's 40dp and 8dp from the trail: the app's name in green
              and its ›, then the page's name, the tab's or Settings'; on a phone a tab's page has the app's name
              alone, and Settings its own alone where both don't fit (Trail). On Settings a tap on the app's name or
-             icon goes back. Then on Actions the button to pick actions for a macro, on System and
-             Properties Undo while there's something to undo there; the gear or the ✕ at the end. 40dp buttons with
-             10dp above and below. -->
+             icon goes back. Then on Actions the function key and the button to pick actions for a macro, on
+             System and Properties Undo while there's something to undo there; the gear or the ✕ at the end. 40dp
+             buttons with 10dp above and below. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -143,9 +143,16 @@
             </nl.stouthart.tweakerz.Trail>
 
             <ImageView
-                android:id="@+id/pick"
+                android:id="@+id/function_key"
                 style="@style/Icon"
                 android:layout_marginStart="16dp"
+                android:contentDescription="@string/key"
+                android:src="@drawable/ic_bolt" />
+
+            <ImageView
+                android:id="@+id/pick"
+                style="@style/Icon"
+                android:layout_marginStart="8dp"
                 android:contentDescription="@string/pick"
                 android:src="@drawable/ic_pick" />
 

@@ -17,8 +17,8 @@ android {
         applicationId = "nl.stouthart.tweakerz"
         minSdk = 36 // Android 16, as the Astra; the Galaxy and the Legion run 17.
         targetSdk = 37
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
     }
 
     buildFeatures {

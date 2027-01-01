@@ -1,18 +1,18 @@
-<!-- 1.3 - Copyright (C) 2026 Stouthart. All rights reserved. -->
+<!-- 1.4 - Copyright (C) 2026 Stouthart. All rights reserved. -->
 
 # Tweak your Android device as the adb shell, without a computer
 
-A small Android app that runs commands as the adb shell on the device itself. It pairs once with the device's own **Wireless debugging**, and from then on switches it on for a command and off again after. With the shell's powers it does what an app alone may not: free memory and storage, compile apps, stop or disable an app, change hidden system settings, and look into the system, each with a tap. Its actions are plain text files of shell commands, which you can edit, add to and combine into macros. No computer, no root, no ads, no account, and nothing beyond Android itself: the app is about 227 KB. It connects to the device itself alone; on the network it only looks for the device's own Wireless debugging.
+A small Android app that runs commands as the adb shell on the device itself. It pairs once with the device's own **Wireless debugging**, and from then on switches it on for a command and off again after. With the shell's powers it does what an app alone may not: free memory and storage, compile apps, stop or disable an app, change hidden system settings, and look into the system, each with a tap. Its actions are plain text files of shell commands, which you can edit, add to and combine into macros. No computer, no root, no ads, no account, and nothing beyond Android itself: the app is about 234 KB. It connects to the device itself alone; on the network it only looks for the device's own Wireless debugging.
 
-<p align="center"><img src="docs/screenshot-legion.jpg" width="360" alt="Tweakerz on a Lenovo Legion Tab held upright, in light mode: the head with the app's name in green, its › and Actions, and the buttons to combine actions into a macro and for Settings; the tabs Actions, Commands, System, Properties and Monitor, Actions chosen; the device's card: its name in blue, its first part blurred, Legion Tab, up 1m, TB323FU · SM8850P and its address on Wi-Fi, and Android 17 · Cinnamon Bun · November 5, 2026; Memory, 6.6 GB free of 11.8 GB, and Storage, 171 GB free of 256 GB, each with a green gauge; the Macros card open with its 3 macros, Boost, Clear and Optimize, each with what it does under it; the Actions, Apps, Checks and Legion cards closed, with 9, 9, 9 and 3; and at the right edge, half in view, the system's pen button"></p>
+<p align="center"><img src="docs/screenshot-legion.jpg" width="360" alt="Tweakerz on a Lenovo Legion Tab held upright, in light mode: the head with the app's name in green, its › and Actions, and the buttons for the function key, a bolt, to combine actions into a macro and for Settings; the tabs Actions, Commands, System, Properties and Monitor, Actions chosen; the device's card: its name, Legion Tab, in blue, up 1d 23h 14m, TB323FU · SM8850P and its address on Wi-Fi, and Android 17 · Cinnamon Bun · November 5, 2026; Memory, 5.3 GB free of 11.8 GB, and Storage, 173 GB free of 256 GB, each with a green gauge; the Macros card closed, with 4; the Actions card open with its 9 actions, from Close all to Reboot, each with what it does under it; and at the right edge, half in view, the system's pen button"></p>
 
-This is **version 1.3**. The [release notes](RELEASE.md) list what each version changed.
+This is **version 1.4**. The [release notes](RELEASE.md) list what each version changed.
 
 ## What it does
 
 | Tab      | What it does                                                                                                                                                                 |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Actions  | This device: its name, model, chip, address and Android, and how long it has been up; **Memory** and **Storage**, each with what's free and a gauge for what's in use; under them a card for each fragment file, such as **Actions**, **Macros**, **Apps** and **Checks**, with its actions as rows: a tap runs one |
+| Actions  | This device: its name, model, chip, address and Android, and how long it has been up; **Memory** and **Storage**, each with what's free and a gauge for what's in use; under them a card for each fragment file, such as **Actions**, **Macros**, **Apps** and **Checks**, with its actions as rows: a tap runs one; and the **function key**, which runs the one you chose for it |
 | Commands | A command of your own, run as the shell, with what it printed and its exit code; **Save** keeps one that went well as an action                                             |
 | System   | Every system setting, global, secure and system, to search, change or add, and **Undo**                                                                       |
 | Properties | Every system property the shell may read, to search, change or add, and **Undo**                                                                          |
@@ -29,10 +29,10 @@ Developed on a **Samsung Galaxy S25 Edge** (One UI 9, Android 17), a **Lenovo Le
 
 ## Installation
 
-Download `Tweakerz-1.3.apk` from the [latest release] and open it on the device; Android asks to allow installing apps from that source first. Or install it from a computer with the device connected over USB or wireless debugging:
+Download `Tweakerz-1.4.apk` from the [latest release] and open it on the device; Android asks to allow installing apps from that source first. Or install it from a computer with the device connected over USB or wireless debugging:
 
 ```bash
-adb install Tweakerz-1.3.apk
+adb install Tweakerz-1.4.apk
 ```
 
 No permission needs granting from a computer: Tweakerz has the shell grant its one special permission as it pairs.
@@ -63,7 +63,7 @@ Your build is signed with your own debug key, the release APK with mine. Android
 4. Turn **Wireless debugging** on, tap **Pair device with pairing code**, and type the six-digit code on the pairing window's number pad.
 5. The pairing window says **Paired.** in green. The shell has granted Tweakerz the permission to switch Wireless debugging itself, which it does from then on.
 
-Android forgets a pairing that isn't used for 7 days, unless **Disable adb authorization timeout** is on in Developer options. Tweakerz then says so, and **Pair** is back in Settings.
+Android forgets a pairing that isn't used for 7 days, unless **Disable adb authorization timeout** is on in Developer options. Tweakerz then says so, and **Pair** is back in Settings. So it is when Android takes back the access to the local network, as from an app that isn't used for months: **Pair** then asks for it again, and the pairing stays.
 
 To edit actions and save your own, choose a folder under **Fragments** › **Choose folder**, such as `Documents/Tweakerz`. A folder without `.txt` files gets Tweakerz's own: `Actions.txt`, `Apps.txt`, `Checks.txt` and `Macros.txt`. Without a folder, those show as they are, and can't be edited. An update of Tweakerz doesn't change the files in your folder.
 
@@ -75,6 +75,7 @@ To edit actions and save your own, choose a folder under **Fragments** › **Cho
 - **On one app:** an action tagged so asks which app first: **Your apps** or **All apps**, by name, to search by name or package. The result starts with the app's name, such as **Spotify: Done**.
 - **Edit:** a long press on a row opens the action, to change its name, what it does, its commands and its tags, or to delete it. Tweakerz writes the change into its file, unless the file changed meanwhile.
 - **Macros:** the numbered-list button in the head picks actions for a new macro: tap them in the order they should run, then **Save as macro**. A tap on a macro runs its actions one after another, as one, up to the first that fails.
+- **Function key:** the bolt in the head, on Actions, runs the action or macro of your choice. The first tap asks which, from all of them, a saved command too; a long press asks again, with **None** to take it off. A tap then does what one on the action's row does, its confirm, app and first look included, and opens its card at that row for the result. It stays with its action when you rename it in Tweakerz; once that's gone, or changed outside Tweakerz where another in its file has its name, a tap asks again. Each device keeps its own.
 - **This device:** the first card names the device as Settings does, with its model where that's another name, its chip and its address on Wi-Fi; under that Android's version, its name and the security update. How long it has been up is read with the gauges.
 - **Gauges:** read every 5 seconds while they're in sight; a gauge is green and turns red from 90% in use. **Storage** counts caches as used: clearing them shows.
 - **Commands:** type a command and tap **Run**, or Go on the keyboard. A command that went well can be saved as an action in `Saved.txt`. The ✕ in the box empties it, as in the searches.
@@ -101,8 +102,8 @@ cmd uimode night yes
 - **Model lines:** a line `# Model:` before the first action keeps the file to the devices named, by model, with commas between them; Settings shows this device's model. Without one, a file is for every device.
 - **Order:** the cards follow the file names. A number and an underscore before a name, as in `1_Macros.txt`, order them without showing in the title. Tweakerz's own files are numbered so: the macros, the actions they're made of, the actions on one app, then the checks.
 - **`$self`** holds Tweakerz's own package name, as **Close all** and **Stop apps** use to leave it running.
-- **Measured actions:** the commands' own output goes nowhere. Keep an `exit` inside `( )`: a bare one would end the shell before the second sample.
-- **Macros** live in the file titled Macros, as `1_Macros.txt`: each line under a macro's `##` line names an action. A macro confirms first when one of its actions does, and asks for an app when one of them does; its own tag measures it as a whole. A macro whose action's name is in more than one file doesn't run: rename one.
+- **Measured actions:** the commands' own output goes nowhere. They run in a subshell: an `exit` ends them, not the measuring.
+- **Macros** live in the file titled Macros, as `1_Macros.txt`: each line under a macro's `##` line names an action. A macro confirms first when one of its actions does, and asks for an app when one of them does; its own tag measures it as a whole. A macro whose action's name is in more than one file doesn't run, nor can such an action be picked for a new one: rename one.
 - **Saved.txt** holds the commands saved from the Commands tab, as actions.
 
 ### Tweakerz's own
@@ -168,7 +169,7 @@ Checks only read, and change nothing; so do App info and App log. **BT Audio** r
 
 ## Credits
 
-The icons are Google's Material Icons `backspace`, `cancel`, `close`, `expand_more`, `format_list_numbered`, `settings` and `undo`, and the launcher icon is drawn after `tune`, under the Apache License 2.0.
+The icons are Google's Material Icons `backspace`, `bolt`, `cancel`, `close`, `expand_more`, `format_list_numbered`, `settings` and `undo`, and the launcher icon is drawn after `tune`, under the Apache License 2.0.
 
 ## License
 

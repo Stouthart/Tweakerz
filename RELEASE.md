@@ -1,8 +1,13 @@
-<!-- 1.3 - Copyright (C) 2026 Stouthart. All rights reserved. -->
+<!-- 1.4 - Copyright (C) 2026 Stouthart. All rights reserved. -->
 
 # Release notes
 
-Highlights per version, newest first. 1.3 is the version distributed.
+Highlights per version, newest first. 1.4 is the version distributed.
+
+## 1.4 - January 2027
+
+- **Function key:** a bolt in the head, on Actions, runs the action or macro you choose for it with one tap. The first tap asks which, a long press asks again. It does what a tap on the action's row does, its confirm included, and opens its card at that row for the result.
+- **Small things:** an `exit` in a measured action no longer loses the measurement. An action whose name is there twice is refused as you pick it for a macro, not when the macro runs. The editor saves once, also with a second Done on the keyboard, and says so when an action has nothing but comments, which didn't show once saved. **Pair** is back when Android took away the access to the local network. `Macros.TXT` counts as the file of macros too.
 
 ## 1.3 - December 2026
 

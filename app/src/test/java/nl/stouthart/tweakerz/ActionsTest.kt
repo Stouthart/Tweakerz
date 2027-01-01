@@ -40,9 +40,18 @@ class ActionsTest {
     }
 
     @Test
+    fun anExitEndsOnlyTheMeasuredCommand() {
+        for (exit in listOf(0, 7)) {
+            val line = measure("echo hidden; exit $exit # Done", "echo 1024", settle = 0)
+            val out = ProcessBuilder("sh", "-c", line).start().inputStream.bufferedReader().use { it.readText() }
+            assertEquals(exit to 0, freed(out))
+        }
+    }
+
+    @Test
     fun measureRunsTheCommandSilently() {
-        assertEquals("m(){ $MEMORY;};m;{\ntrue # Done\n} >/dev/null 2>&1;echo \$?;sleep 4;m", measure("true # Done"))
-        assertEquals("m(){ $STORAGE;};m;{\nx\n} >/dev/null 2>&1;echo \$?;sleep 0;m", measure("x", STORAGE, settle = 0))
+        assertEquals("m(){ $MEMORY;};m;(\ntrue # Done\n) >/dev/null 2>&1;echo \$?;sleep 4;m", measure("true # Done"))
+        assertEquals("m(){ $STORAGE;};m;(\nx\n) >/dev/null 2>&1;echo \$?;sleep 0;m", measure("x", STORAGE, settle = 0))
     }
 
     @Test

@@ -8,6 +8,14 @@
     <string name="trail_sep" translatable="false">\u00A0›\u00A0</string>
     <string name="actions">Actions</string>
     <string name="pick">Combine actions into a macro</string>
+    <!-- The function key, in the head on Actions: its name for TalkBack, and the popup to choose what it runs. -->
+    <string name="key">Function key</string>
+    <string name="key_runs">Function key: %1$s</string>
+    <string name="key_choose">Choose what it runs</string>
+    <string name="key_title">Action for this button</string>
+    <string name="key_none">Takes %1$s off this button</string>
+    <string name="search_actions">Search by name</string>
+    <string name="no_action_matches">No action matches</string>
     <string name="commands">Commands</string>
     <string name="system_tab">System</string>
     <string name="properties_tab">Properties</string>
@@ -168,6 +176,7 @@
     <string name="app_first">Choose an app first</string>
     <string name="cancel">Cancel</string>
     <string name="delete_from">Delete it from %1$s?</string>
+    <string name="nothing_to_run">It needs a name, and a line that isn\'t a comment</string>
     <string name="changed_meanwhile">Its file changed meanwhile. Close this and edit it again.</string>
 
     <!-- Settings. -->
@@ -207,6 +216,8 @@
     <!-- The shell. -->
     <string name="local_network_needed">Tweakerz needs local network access to find Wireless debugging: tap Pair in
         Settings to allow it.</string>
+    <string name="local_network_denied">Tweakerz needs local network access to find Wireless debugging: allow it in
+        Android\'s Settings, under Tweakerz\'s permissions.</string>
     <string name="wireless_off">Wireless debugging is off. Turn it on in Developer options, or pair, after which
         Tweakerz switches it itself.</string>
     <string name="no_connect_service">Wireless debugging doesn\'t show on the network. Is Wi-Fi on?</string>

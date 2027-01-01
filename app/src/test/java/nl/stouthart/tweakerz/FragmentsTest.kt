@@ -9,6 +9,79 @@ import org.junit.Test
 
 class FragmentsTest {
     @Test
+    fun functionKeyFindsItsAction() {
+        val actions = fragment("2_Actions.txt", "## A\necho 1\n## B\necho 2\n## A\necho 3\n")
+        val legion = fragment("Legion.txt", "## A\necho 4\n")
+        val all = listOf(actions, legion)
+        for (fragment in all) for (action in fragment.actions) {
+            val (own, found) = FunctionKey.of(fragment, action).find(all)!!
+            assertTrue(own === fragment && found === action)
+        }
+        val b = FunctionKey.of(actions, actions.actions[1])
+        assertEquals("echo 2", b.copy(file = "1_Actions.txt").find(all)?.second?.commands) // Numbered anew
+        assertEquals("echo 2", b.copy(hash = "").find(all)?.second?.commands) // Changed, the only one of its name
+        assertNull(b.copy(name = "C").find(all))
+        assertNull(b.copy(file = "Legion.txt").find(all)) // Not another file's of that name
+        assertNull(b.copy(file = "1_Actions.txt").find(all + fragment("3_Actions.txt", "## B\necho 5\n")))
+    }
+
+    @Test
+    fun functionKeyNeverTakesAnotherOfItsName() {
+        val (a, b, c) = listOf("## A\necho 1\n", "## A\necho 2\n", "## A\necho 3\n")
+        val f = fragment("Actions.txt", a + b)
+        val key = FunctionKey.of(f, f.actions[0])
+        assertEquals("echo 1", key.find(listOf(fragment(f.file, b + a)))?.second?.commands) // In another order
+        assertNull(key.find(listOf(fragment(f.file, b + c))))
+    }
+
+    @Test
+    fun functionKeyTellsRowsByWhatTheySay() {
+        val f = fragment("Checks.txt", "## Status: One\necho 1\n## Status: Two\necho 1\n")
+        val (one, two) = f.actions
+        val key = FunctionKey.of(f, two)
+        assertTrue(key.find(listOf(f))?.second === two)
+        assertEquals(key, key.after(listOf(f), f, one, "## Status: One\necho 9"))
+    }
+
+    @Test
+    fun functionKeyStaysOffAnOldCopy() {
+        val old = "## Status\necho old\n"
+        val new = "## Status\necho new\n"
+        val key = fragment("1_Checks.txt", old).let { FunctionKey.of(it, it.actions[0]) }
+        val now = key.now(listOf(fragment("2_Checks.txt", new)))
+        assertEquals("2_Checks.txt", now.file)
+        assertEquals("echo new", now.find(listOf(fragment("2_Checks.txt", old + new)))?.second?.commands)
+        assertEquals(now, now.now(emptyList())) // No files read: kept
+    }
+
+    @Test
+    fun functionKeyStaysWithATwin() {
+        val f = fragment("Checks.txt", "## Status\necho 1\n## Status\necho 1\n")
+        val key = FunctionKey.of(f, f.actions[1])
+        for (edited in f.actions) for (block in listOf("## Status\necho 9", null)) {
+            assertEquals(key, key.after(listOf(f), f, edited, block))
+        }
+    }
+
+    @Test
+    fun functionKeyFollowsAnEdit() {
+        val f = fragment("Actions.txt", "## A\necho 1\n## B\necho 2\n## A\necho 3\n")
+        val all = listOf(f)
+        val (first, b, last) = f.actions
+        val key = FunctionKey.of(f, last)
+        for (block in listOf("## C: Renamed\necho 3", "## B\necho 3", "## A\necho 5")) {
+            val text = edited(f.file, "## A\necho 1\n## B\necho 2\n## A\necho 3\n", last, block)!!
+            val next = fragment(f.file, text)
+            assertTrue(key.after(all, f, last, block)?.find(listOf(next))?.second === next.actions.last())
+        }
+        assertEquals(key, key.after(all, f, first, null))
+        assertEquals(key, key.after(all, f, b, "## D\necho 2"))
+        assertNull(key.after(all, f, last, null))
+        val other = fragment("Saved.txt", "## A\necho 4\n")
+        assertEquals(key, key.after(listOf(f, other), other, other.actions[0], null))
+    }
+
+    @Test
     fun sameNameRowsDoNotShareResultsAfterReordering() {
         val a = "## Same\necho a\n"
         val b = "## Same\necho b\n"
@@ -134,6 +207,8 @@ class FragmentsTest {
     fun macrosNameTheirActions() {
         val f = fragment("2_Macros.txt", "## Boost: Stop and compact [memory]\n Stop apps \n# Then\n\nCompact memory\n")
         assertTrue(f.macros)
+        assertTrue(macros("1_MACROS.TXT"))
+        assertEquals("My.txt.old", title("1_My.txt.old"))
         assertFalse(fragment("Actions.txt", "## A\ntrue").macros)
         val boost = f.actions.single()
         assertEquals(Measure.MEMORY, boost.measure)

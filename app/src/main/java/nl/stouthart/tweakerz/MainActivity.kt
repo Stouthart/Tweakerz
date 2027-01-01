@@ -59,7 +59,11 @@ private const val MONITOR = 4 // And Monitor's
 private const val BRAND_DP = 597 // From this width, a tablet upright, a tab's head names its page after the app
 private const val POPUP_DP = 482 // A popup is this wide at most
 private const val POPUP_SIDES_DP = 64 // And leaves this much of a narrower screen beside it
-private const val APPS_DP = 420 // The list of apps to choose from is this tall at most, or 45% of the screen
+private const val KEY = "function_key" // What the function key runs: the preferences' name, and their keys
+private const val KEY_FILE = "file"
+private const val KEY_NAME = "name"
+private const val KEY_HASH = "hash"
+private const val APPS_DP = 420 // A popup's list of apps or actions is this tall at most, or 45% of the screen
 
 /** What the popup is for: its title, the label over its lines (null: none), and which parts it shows. */
 private enum class Popup(
@@ -79,7 +83,8 @@ private enum class Popup(
 /**
  * The app's one screen: the head, with the gear for Settings; the tabs, Actions, Commands, System and Properties; and
  * Settings in their place when open. Actions has this device with its gauges and the fragments' actions and macros, a
- * card for each that folds, a long press to edit one, and the button to pick actions for a new macro; Commands a
+ * card for each that folds, a long press to edit one, and in the head the button to pick actions for a new macro and
+ * the function key, which runs the one chosen for it; Commands a
  * command of your own; System every system setting, and Properties every system property, each with Undo in the head.
  */
 class MainActivity : Activity() {
@@ -94,6 +99,7 @@ class MainActivity : Activity() {
     private val back = OnBackInvokedCallback { settings(false) }
     private val stopPicking = OnBackInvokedCallback { pick(false) }
     private var settingsOpen = false
+    private var networkDenied = false // Local network access, just now: Android may not ask again
 
     /** Whether actions are being picked for a macro: a tap then picks or drops one. */
     private var picking = false
@@ -104,6 +110,12 @@ class MainActivity : Activity() {
     /** The rows that may be picked, with their action's name; and those that may not, macros, dimmed meanwhile. */
     private val pickable = ArrayList<Pair<Row, String>>()
     private val unpickable = ArrayList<Row>()
+
+    /** The fragments as their cards show them; and for each action its row, and its card opened to that row. */
+    private var fragments = emptyList<Fragment>()
+    private val places = HashMap<Action, Place>()
+
+    private class Place(val row: Row, val open: () -> Unit)
 
     /** The actions a macro may run, by name, in the fragments for this device. */
     private var byName = emptyMap<String, Action>()
@@ -186,6 +198,14 @@ class MainActivity : Activity() {
         find<View>(R.id.gear).setOnClickListener { settings(true) }
         find<View>(R.id.pick).setOnClickListener { pick(!picking) }
         find<View>(R.id.save_macro).setOnClickListener { saveMacro() }
+        find<View>(R.id.function_key).apply {
+            setOnClickListener { runKey() }
+            setOnLongClickListener {
+                chooseKey()
+                true
+            }
+            accessibilityDelegate = longPress(R.string.key_choose)
+        }
         find<View>(R.id.close).setOnClickListener { settings(false) }
         for (id in listOf(R.id.above, R.id.mark)) find<View>(id).setOnClickListener { settings(false) }
         find<View>(R.id.mark).contentDescription = getString(R.string.back_to, getString(R.string.app_name))
@@ -246,11 +266,9 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
-        if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) return pair()
-        find<TextView>(R.id.shell_state).apply {
-            setText(R.string.local_network_needed)
-            setTextColor(getColor(R.color.warning))
-        }
+        if (results.isEmpty()) return // Cut short, not answered
+        networkDenied = results.any { it != PackageManager.PERMISSION_GRANTED }
+        if (networkDenied || AdbKey.paired(this) != null && Wireless.canSwitch(this)) shellState() else pair()
     }
 
     /** The folder chosen: kept, given the starter files if it has no fragments yet, and read. */
@@ -310,9 +328,9 @@ class MainActivity : Activity() {
     }
 
     /**
-     * The head's buttons: pick, on Actions, or Undo, on System and Properties while there's something to undo there,
-     * off and dimmed while its list is read or written; and the gear, 8dp apart, the first 16dp from the name; ✕ on
-     * Settings in their place.
+     * The head's buttons: the function key and pick, on Actions, or Undo, on System and Properties while there's
+     * something to undo there, off and dimmed while its list is read or written; and the gear, 8dp apart, the first
+     * 16dp from the name; ✕ on Settings in their place.
      */
     private fun icons() {
         val pick = find<View>(R.id.pick)
@@ -320,6 +338,8 @@ class MainActivity : Activity() {
         val gear = find<View>(R.id.gear)
         val listing = listing(tabs.chosen)
         pick.shown = !settingsOpen && tabs.chosen == 0
+        find<View>(R.id.function_key).shown = pick.shown
+        keyState()
         undo.shown = !settingsOpen && listing != null && listing.undos.isNotEmpty()
         undo.isEnabled = listing?.busy != true
         undo.alpha = if (undo.isEnabled) 1f else 0.5f
@@ -495,11 +515,11 @@ class MainActivity : Activity() {
         }
     }
 
-    /** A row's long press, for TalkBack: "Edit", not just "long press". */
-    private val editLabel = object : View.AccessibilityDelegate() {
+    /** What a long press does, for TalkBack: [label], as "Edit", not just "long press". */
+    private fun longPress(label: Int) = object : View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(host, info)
-            info.addAction(AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, getString(R.string.edit)))
+            info.addAction(AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, getString(label)))
         }
     }
 
@@ -559,6 +579,10 @@ class MainActivity : Activity() {
         pickable.clear()
         unpickable.clear()
         keyed.clear()
+        places.clear()
+        this.fragments = fragments
+        functionKey?.let { key -> key.now(fragments).let { if (it != key) functionKey = it } }
+        val editLabel = longPress(R.string.edit)
         val actions = fragments.filter { !it.macros }.flatMap { it.actions }
         byName = actions.associateBy { it.name }
         twice = actions.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
@@ -598,22 +622,25 @@ class MainActivity : Activity() {
             }
             folds += fold
             fold(fragment.title == open, false)
-            head.setOnClickListener {
-                val on = !body.shown
+            val turn = { on: Boolean, to: Row? ->
                 for (f in folds) if (f !== fold) f(false, true)
                 fold(on, true)
-                if (on) scroll = into(card) { scroll === it }.also { card.layoutTransition.addTransitionListener(it) }
+                if (on) {
+                    scroll = into(card, to) { scroll === it }.also { card.layoutTransition.addTransitionListener(it) }
+                }
                 sections.edit().putString(KEY_OPEN, if (on) fragment.title else "").apply()
             }
+            head.setOnClickListener { turn(!body.shown, null) }
             val rows = rows(body, fragment)
             for ((row, action) in rows.zip(fragment.actions)) {
                 row.view.setOnClickListener { if (fragment.macros) tapMacro(row, action) else tap(row, action) }
                 row.view.setOnLongClickListener {
-                    edit(row, fragment.file, action, fragment.macros)
+                    edit(row, fragment, action)
                     true
                 }
                 row.view.accessibilityDelegate = editLabel
                 if (fragment.macros) unpickable += row else pickable += row to action.name
+                places[action] = Place(row) { if (body.shown) reveal(row) else turn(true, row) }
             }
             card.layoutTransition = LayoutTransition().apply {
                 setDuration(MOVE_MS)
@@ -622,7 +649,7 @@ class MainActivity : Activity() {
                 setStartDelay(LayoutTransition.CHANGE_DISAPPEARING, 0)
             }
         }
-        picked.retainAll(byName.keys) // Gone from the files meanwhile
+        picked.retainAll(byName.keys - twice) // Gone from the files meanwhile, or there twice now
         marks()
         job?.let { keyed[it.key]?.busy() } // Its row made anew
         unsaid?.let { (key, text, kind) -> // What an action said as the screen was made anew, on its row now
@@ -640,11 +667,11 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Scrolls all of [card] into view, with the margin below it and clear of the head, once it has grown. Not before:
-     * while the card and the page grow, animated, a scroll stops at their height so far. [current]: the open is still
-     * the latest.
+     * Scrolls all of [card], or [row] in it when given, into view, with the margin below it and clear of the head, once
+     * the card has grown. Not before: while the card and the page grow, animated, a scroll stops at their height so
+     * far. [current]: the open is still the latest.
      */
-    private fun into(card: ViewGroup, current: (LayoutTransition.TransitionListener) -> Boolean) =
+    private fun into(card: ViewGroup, row: Row?, current: (LayoutTransition.TransitionListener) -> Boolean) =
         object : LayoutTransition.TransitionListener {
             private var done = false
 
@@ -655,6 +682,10 @@ class MainActivity : Activity() {
                 done = true
                 card.post { t.removeTransitionListener(this) } // Not while it calls its listeners
                 if (!current(this)) return
+                if (row != null) {
+                    reveal(row)
+                    return
+                }
                 val gap = (16 * resources.displayMetrics.density).toInt()
                 card.requestRectangleOnScreen(Rect(0, -pages[0].paddingTop, card.width, card.height + gap), false)
             }
@@ -738,6 +769,7 @@ class MainActivity : Activity() {
 
     private fun tap(row: Row, action: Action) {
         if (picking) {
+            if (action.name in twice) return row.say(getString(R.string.twice_step, action.name), Kind.BAD)
             if (!picked.remove(action.name)) picked += action.name
             return marks()
         }
@@ -760,6 +792,78 @@ class MainActivity : Activity() {
             unseen(listOf(macro) + steps)) { app ->
             start(row, macro.name, app?.label) { Actions.macro(this, macro, steps, app?.pkg) }
         }
+    }
+
+    /** The function key's action, kept on this device; null before one was chosen. */
+    private var functionKey: FunctionKey?
+        get() {
+            val kept = getSharedPreferences(KEY, MODE_PRIVATE)
+            val file = kept.getString(KEY_FILE, null) ?: return null
+            val name = kept.getString(KEY_NAME, null) ?: return null
+            return FunctionKey(file, name, kept.getString(KEY_HASH, null).orEmpty())
+        }
+        set(key) = getSharedPreferences(KEY, MODE_PRIVATE).edit().run {
+            clear()
+            if (key != null) putString(KEY_FILE, key.file).putString(KEY_NAME, key.name).putString(KEY_HASH, key.hash)
+            apply()
+        }
+
+    /** The function key, its name for TalkBack; off and dimmed while an action runs, while picking and with none. */
+    private fun keyState() = find<View>(R.id.function_key).run {
+        isEnabled = job == null && !picking && fragments.isNotEmpty()
+        alpha = if (isEnabled) 1f else 0.5f
+        val action = functionKey?.find(fragments)?.second
+        contentDescription = if (action == null) getString(R.string.key) else getString(R.string.key_runs, action.name)
+    }
+
+    /**
+     * A tap on the function key: as one on its action's row, in its card, opened to it, where it says what came of it.
+     * With none chosen yet, or one no longer there, it asks which.
+     */
+    private fun runKey() {
+        val (fragment, action) = functionKey?.find(fragments) ?: return chooseKey()
+        val place = places[action] ?: return
+        if (fragment.macros) tapMacro(place.row, action) else tap(place.row, action)
+        place.open()
+    }
+
+    /** The popup to choose what the function key runs: every action and macro, to search; None once it has one. */
+    private fun chooseKey() {
+        val view = layoutInflater.inflate(R.layout.apps, FrameLayout(this), false)
+        val search = view.findViewById<EditText>(R.id.apps_search)
+        val note = view.findViewById<TextView>(R.id.apps_note)
+        view.findViewById<TextView>(R.id.popup_name).setText(R.string.key_title)
+        view.findViewById<View>(R.id.apps_which).shown = false
+        search.setHint(R.string.search_actions)
+        val all = fragments.flatMap { fragment -> fragment.actions.map { fragment to it } }
+        val now = functionKey?.name
+        var listed = emptyList<Pair<Fragment, Action>?>() // null: None
+        val list = view.findViewById<ListView>(R.id.apps_list)
+        val rows = popupRows(list, { listed.size }) { at ->
+            listed[at]?.let { (fragment, action) ->
+                action.name to listOf(fragment.title, action.about).filter { it.isNotEmpty() }.joinToString(" · ")
+            } ?: (getString(R.string.none) to getString(R.string.key_none, now))
+        }
+        fun filter() {
+            val query = search.text.toString().trim()
+            listed = listOfNotNull(now).filter { query.isEmpty() }.map { null } +
+                all.filter { (_, action) -> action.name.contains(query, ignoreCase = true) }
+            rows.notifyDataSetChanged()
+            note(note, getString(R.string.no_action_matches), R.color.text2)
+            note.shown = listed.isEmpty()
+        }
+        search.changed { filter() }
+        search.setOnEditorActionListener { v, id, _ -> searched(v, id) }
+        search.clearedBy(view.findViewById(R.id.apps_search_clear))
+        filter()
+        val dialog = popup(view)
+        list.setOnItemClickListener { _, _, position, _ ->
+            dialog.dismiss()
+            functionKey = listed[position]?.let { (fragment, action) -> FunctionKey.of(fragment, action) }
+            keyState()
+        }
+        view.findViewById<View>(R.id.apps_cancel).setOnClickListener { dialog.dismiss() }
+        open(dialog, typing = false)
     }
 
     /** Picking actions for a macro, or done with it: by the button in the head, Back, another tab or Settings. */
@@ -791,6 +895,7 @@ class MainActivity : Activity() {
             imageTintList = if (picking) ColorStateList.valueOf(getColor(R.color.accent_text)) else null
             isSelected = picking // TalkBack says so
         }
+        keyState()
         find<View>(R.id.pick_bar).shown = picking
         foot()
         find<View>(R.id.save_macro).apply {
@@ -830,6 +935,7 @@ class MainActivity : Activity() {
         Companion.job = job
         unsaid = null
         row.busy()
+        keyState()
         thread {
             val said = try {
                 work()
@@ -847,6 +953,7 @@ class MainActivity : Activity() {
                 } else { // A screen made anew that hasn't its rows yet, or none in between: said once they come
                     unsaid = Unsaid(job.key, text, said.kind)
                 }
+                screen?.keyState()
                 screen?.gauges()
                 for (go in job.then) go()
             }
@@ -924,13 +1031,16 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Long-pressed: [action] of fragment file [file], a [macro] or not, in the popup, to edit or delete. */
-    private fun edit(row: Row, file: String, action: Action, macro: Boolean) {
+    /** Long-pressed: [action] of [fragment], in the popup, to edit or delete; the function key follows. */
+    private fun edit(row: Row, fragment: Fragment, action: Action) {
         if (picking || job?.key == row.key) return
         val tree = Folder.get(this) ?: return row.say(getString(R.string.needs_folder), Kind.BAD)
-        editor(if (macro) Popup.EDIT_MACRO else Popup.EDIT, action, action.commands, file) { block ->
+        val file = fragment.file
+        val all = fragments
+        editor(if (fragment.macros) Popup.EDIT_MACRO else Popup.EDIT, action, action.commands, file) { block ->
             if (!Folder.edit(this, tree, file, action, block)) return@editor getString(R.string.changed_meanwhile)
             if (block != null) Seen.wrote(this, file, block) // In sight while edited
+            functionKey = functionKey?.after(all, fragment, action, block)
             null
         }
     }
@@ -989,6 +1099,7 @@ class MainActivity : Activity() {
             }
         }
         fun go(block: String?) {
+            if (!save.isEnabled) return // Done on the keyboard, while it writes
             busy(true)
             thread {
                 val error = try {
@@ -1016,7 +1127,12 @@ class MainActivity : Activity() {
                 return
             }
             val tag = listOf(null, Measure.MEMORY, Measure.STORAGE)[measure.chosen]
-            go(block(title, about.text.toString(), lines.text.toString(), tag, confirm.chosen == 1, app.chosen == 1))
+            val block = block(title, about.text.toString(), lines.text.toString(), tag, confirm.chosen == 1,
+                app.chosen == 1)
+            if (fragment(file, block).actions.isEmpty()) { // It would be left out of its card
+                return note(note, getString(R.string.nothing_to_run), R.color.warning)
+            }
+            go(block)
         }
         delete.setOnClickListener {
             ask(action?.name.orEmpty(), getString(R.string.delete_from, file),
@@ -1040,27 +1156,12 @@ class MainActivity : Activity() {
         val list = view.findViewById<ListView>(R.id.apps_list)
         val note = view.findViewById<TextView>(R.id.apps_note)
         view.findViewById<TextView>(R.id.popup_name).setText(R.string.choose_app)
-        list.layoutParams.height = minOf((APPS_DP * resources.displayMetrics.density).toInt(),
-            resources.displayMetrics.heightPixels * 45 / 100)
         var all: List<App>? = null // Till read
         var listed = emptyList<App>()
-        val adapter = object : BaseAdapter() {
-            override fun getCount() = listed.size
-            override fun getItem(position: Int) = listed[position]
-            override fun getItemId(position: Int) = position.toLong()
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val row = convertView ?: layoutInflater.inflate(R.layout.setting_row, parent, false).apply {
-                    val sides = (16 * resources.displayMetrics.density).toInt() // The popup's column, not a card's
-                    setPadding(sides, paddingTop, sides, paddingBottom)
-                }
-                val app = listed[position]
-                row.findViewById<TextView>(R.id.key).text = app.label
-                row.findViewById<TextView>(R.id.value).text =
-                    if (app.on) app.pkg else getString(R.string.app_disabled, app.pkg)
-                return row
-            }
+        val adapter = popupRows(list, { listed.size }) { at ->
+            val app = listed[at]
+            app.label to if (app.on) app.pkg else getString(R.string.app_disabled, app.pkg)
         }
-        list.adapter = adapter
         fun filter() {
             val read = all ?: return
             listed = appsMatching(read, search.text.toString(), which.chosen == 1)
@@ -1094,6 +1195,30 @@ class MainActivity : Activity() {
             }
         }
         open(dialog, typing = false)
+    }
+
+    /**
+     * The rows of [list] in a popup (apps.xml), [size] of them, each a name and the line under it, its [texts]; as tall
+     * at most as the screen has room for, the same while a search narrows it.
+     */
+    private fun popupRows(list: ListView, size: () -> Int, texts: (Int) -> Pair<String, String>): BaseAdapter {
+        list.layoutParams.height = minOf((APPS_DP * resources.displayMetrics.density).toInt(),
+            resources.displayMetrics.heightPixels * 45 / 100)
+        return object : BaseAdapter() {
+            override fun getCount() = size()
+            override fun getItem(position: Int) = position
+            override fun getItemId(position: Int) = position.toLong()
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val row = convertView ?: layoutInflater.inflate(R.layout.setting_row, parent, false).apply {
+                    val sides = (16 * resources.displayMetrics.density).toInt() // The popup's column, not a card's
+                    setPadding(sides, paddingTop, sides, paddingBottom)
+                }
+                val (name, line) = texts(position)
+                row.findViewById<TextView>(R.id.key).text = name
+                row.findViewById<TextView>(R.id.value).text = line
+                return row
+            }
+        }.also { list.adapter = it }
     }
 
     /** Search on the keyboard, in a search box: done typing, the keyboard goes, out of the list's way. */
@@ -1431,11 +1556,14 @@ class MainActivity : Activity() {
         val on = if (Wireless.isOn(this)) 1 else 0
         if (wireless.chosen != on) wireless.choose(on)
         val can = Wireless.canSwitch(this)
+        val network = Discovery.allowed(this)
         wireless.alpha = if (can) 1f else 0.5f
         for (i in 0 until wireless.childCount) wireless.getChildAt(i).isEnabled = can // TalkBack: disabled
         val (text, color) = when {
             !Wireless.developerOptions(this) -> R.string.developer_off to R.color.warning
+            !network && networkDenied -> R.string.local_network_denied to R.color.warning
             AdbKey.paired(this) == null -> R.string.not_paired to R.color.text2
+            !network -> R.string.local_network_needed to R.color.warning
             !can -> R.string.paired_no_switch to R.color.warning
             else -> R.string.paired_ok to R.color.text2 // As it should be: no news
         }
@@ -1443,8 +1571,9 @@ class MainActivity : Activity() {
             if (failed != null) this.text = failed else setText(text)
             setTextColor(getColor(if (failed != null) R.color.warning else color))
         }
-        val pair = find<View>(R.id.pair) // Not while paired: back once adbd refuses the key, or the grant is gone
-        pair.isEnabled = AdbKey.paired(this) == null || !can
+        // Not while paired: back once adbd refuses the key, or the grant or local network access is gone
+        val pair = find<View>(R.id.pair)
+        pair.isEnabled = AdbKey.paired(this) == null || !can || !network
         pair.alpha = if (pair.isEnabled) 1f else 0.5f
     }
 
